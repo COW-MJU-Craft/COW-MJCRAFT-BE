@@ -15,6 +15,10 @@ public enum RecruitErrorType implements ErrorCode {
     SOURCE_FORM_NOT_FOUND(404, "원본 폼을 찾을 수 없습니다."),
     NOTICE_NOT_FOUND(404, "공지사항을 찾을 수 없습니다."),
     APPLICATION_NOT_FOUND(404, "지원서를 찾을 수 없습니다."),
+    APPLICATION_ACCESS_REQUIRED(403, "지원서 비밀번호를 입력해 주세요. 인증이 만료되면 다시 입력해야 합니다."),
+    APPLICATION_ACCESS_INVALID_PIN(403, "지원서 비밀번호가 올바르지 않습니다."),
+    APPLICATION_ACCESS_LIMITED(429, "비밀번호 입력 시도가 초과됐어요. 10분 뒤 다시 시도해 주세요."),
+    APPLICATION_ACCESS_NOT_CONFIGURED(503, "지원서 비밀번호가 설정되지 않았어요. 서버 관리자에게 문의해 주세요."),
 
     INVALID_CREDENTIALS(401, "학번 또는 비밀번호가 올바르지 않습니다."),
 
