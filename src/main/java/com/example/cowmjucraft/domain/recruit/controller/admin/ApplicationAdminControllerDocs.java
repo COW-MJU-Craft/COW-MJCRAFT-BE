@@ -13,7 +13,7 @@ import java.util.List;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 
-@Tag(name = "Recruit - Application (Admin)", description = "지원서 관리자 API")
+@Tag(name = "Recruit - Application (Admin)", description = "지원서 관리자 API. 관리자 로그인과 함께 /api/admin/application-access에서 발급한 X-Application-Access 헤더가 필요합니다.")
 public interface ApplicationAdminControllerDocs {
 
     @Operation(summary = "지원서 목록 조회")
