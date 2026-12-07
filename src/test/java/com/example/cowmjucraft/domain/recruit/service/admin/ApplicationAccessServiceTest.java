@@ -47,8 +47,8 @@ class ApplicationAccessServiceTest {
     }
 
     @Test
-    void unlock_미설정이나잘못된서버설정_열람차단() {
-        for (String configured : new String[]{"", "12345", "1234567", "abcdef"}) {
+    void unlock_미설정이나공백뿐인서버설정_열람차단() {
+        for (String configured : new String[]{null, "", " \t\r\n"}) {
             // given
             var service = new ApplicationAccessService(configured, properties());
             // when & then
@@ -59,6 +59,13 @@ class ApplicationAccessServiceTest {
                     .isInstanceOfSatisfying(RecruitException.class,
                             error -> assertThat(error.getErrorCode()).isEqualTo(RecruitErrorType.APPLICATION_ACCESS_NOT_CONFIGURED));
         }
+    }
+
+    @Test
+    void unlock_설정값과입력의앞뒤공백을제거하고기존비밀번호유지() {
+        var service = new ApplicationAccessService(" " + PIN + "\r\n", properties());
+        var grant = service.unlock("\t" + PIN + " ", LOGIN);
+        assertThatCode(() -> service.requireAccess(LOGIN, grant.token())).doesNotThrowAnyException();
     }
 
     @Test
