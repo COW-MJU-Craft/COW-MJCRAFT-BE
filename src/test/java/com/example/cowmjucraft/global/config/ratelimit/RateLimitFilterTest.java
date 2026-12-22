@@ -25,7 +25,8 @@ class RateLimitFilterTest {
         properties.setRules(Map.of(
                 RateLimitRule.ADMIN_LOGIN.getKey(), limit(3, Duration.ofMinutes(10)),
                 RateLimitRule.LOOKUP_ID_AVAILABILITY.getKey(), limit(3, Duration.ofMinutes(1)),
-                RateLimitRule.CUSTOMER_CREDENTIAL.getKey(), limit(3, Duration.ofMinutes(1))
+                RateLimitRule.CUSTOMER_CREDENTIAL.getKey(), limit(3, Duration.ofMinutes(1)),
+                RateLimitRule.ORDER_LOOKUP.getKey(), limit(2, Duration.ofMinutes(3))
         ));
         filter = new RateLimitFilter(
                 properties,
@@ -208,6 +209,80 @@ class RateLimitFilterTest {
 
         // then — 본 요청은 여전히 통과한다
         assertThat(call("/api/orders/lookup-id/availability", ok).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void doFilter_같은주문번호만잠기고_같은IP의다른주문번호는통과() throws Exception {
+        // given — 한 사람이 자기 주문번호를 한도(2회)만큼 틀렸다
+        FilterChain notFound = (req, res) -> ((MockHttpServletResponse) res).setStatus(404);
+        callJson("/api/orders/lookup", lookupBody("20261222aaaaaa"), notFound);
+        callJson("/api/orders/lookup", lookupBody("20261222aaaaaa"), notFound);
+
+        // when
+        MockHttpServletResponse sameOrder = callJson("/api/orders/lookup", lookupBody("20261222aaaaaa"), notFound);
+        MockHttpServletResponse otherOrder = callJson("/api/orders/lookup", lookupBody("20261222bbbbbb"), notFound);
+
+        // then — 같은 IP지만 다른 주문번호 조회는 막히지 않는다
+        assertThat(sameOrder.getStatus()).isEqualTo(429);
+        assertThat(otherOrder.getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void doFilter_대상을읽은뒤에도_컨트롤러가본문을그대로읽음() throws Exception {
+        // given
+        String body = lookupBody("20261222aaaaaa");
+        String[] seen = new String[1];
+        FilterChain readsBody = (req, res) -> {
+            seen[0] = new String(req.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            ((MockHttpServletResponse) res).setStatus(200);
+        };
+
+        // when
+        callJson("/api/orders/lookup", body, readsBody);
+
+        // then
+        assertThat(seen[0]).isEqualTo(body);
+    }
+
+    @Test
+    void doFilter_깨진본문_대상없이세고통과시킴() throws Exception {
+        // given — 형식이 깨진 본문은 컨트롤러가 처리한다. 필터가 먼저 터지면 안 된다
+        FilterChain badRequest = (req, res) -> ((MockHttpServletResponse) res).setStatus(400);
+
+        // when
+        MockHttpServletResponse response = callJson("/api/orders/lookup", "{not json", badRequest);
+
+        // then
+        assertThat(response.getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void doFilter_틀리다가맞히면_실패기록초기화() throws Exception {
+        // given — 한도(2회) 직전까지 한 번 틀리고, 그다음에 맞힌다
+        FilterChain notFound = (req, res) -> ((MockHttpServletResponse) res).setStatus(404);
+        FilterChain ok = (req, res) -> ((MockHttpServletResponse) res).setStatus(200);
+        callJson("/api/orders/lookup", lookupBody("20261222aaaaaa"), notFound);
+        callJson("/api/orders/lookup", lookupBody("20261222aaaaaa"), ok);
+
+        // when — 다시 한 번 틀린다
+        callJson("/api/orders/lookup", lookupBody("20261222aaaaaa"), notFound);
+
+        // then — 앞의 실패가 지워져 아직 잠기지 않는다
+        assertThat(callJson("/api/orders/lookup", lookupBody("20261222aaaaaa"), ok).getStatus()).isEqualTo(200);
+    }
+
+    private String lookupBody(String orderNo) {
+        return "{\"buyerName\":\"홍길동\",\"orderNo\":\"" + orderNo + "\",\"phoneLast4\":\"0000\"}";
+    }
+
+    private MockHttpServletResponse callJson(String path, String body, FilterChain chain) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+        request.setRemoteAddr(CLIENT_IP);
+        request.setContentType("application/json");
+        request.setContent(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, chain);
+        return response;
     }
 
     private MockHttpServletResponse callFrom(String method, String path, String origin, FilterChain chain)
