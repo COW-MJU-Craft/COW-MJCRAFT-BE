@@ -87,6 +87,7 @@ class AdminOrderExportServiceTest {
         Order order = order(10L, project, createdAt);
         OrderBuyer buyer = buyer(order, "=홍길동");
         OrderFulfillment fulfillment = fulfillment(order, OrderFulfillmentMethod.DELIVERY);
+        fulfillment.updateTrackingInformation("CJ대한통운 1234-5678");
         OrderItem shirtItem = orderItem(100L, order, project, "티셔츠, 검정", 2);
         OrderItem stickerItem = orderItem(200L, order, project, "스티커 \"A\"", 1);
         List<OrderItem> items = List.of(shirtItem, stickerItem);
@@ -137,7 +138,9 @@ class AdminOrderExportServiceTest {
             assertThat(header.getCell(10).getStringCellValue()).isEqualTo("옵션");
             assertThat(row.getCell(10).getStringCellValue()).isEqualTo("블랙 | -");
             assertThat(row.getCell(12).getStringCellValue()).isEqualTo("04524 서울시 중구 101호");
-            assertThat(row.getLastCellNum()).isEqualTo((short) 15);
+            assertThat(header.getCell(15).getStringCellValue()).isEqualTo("운송장");
+            assertThat(row.getCell(15).getStringCellValue()).isEqualTo("CJ대한통운 1234-5678");
+            assertThat(row.getLastCellNum()).isEqualTo((short) 16);
         }
     }
 

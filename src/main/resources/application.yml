@@ -14,6 +14,11 @@ spring:
           time_zone: Asia/Seoul
   transaction:
     default-timeout: ${DB_TRANSACTION_TIMEOUT:30s}
+  servlet:
+    multipart:
+      # 운송장 엑셀 업로드용. 파일은 S3 presign으로 올리므로 서버가 직접 받는 업로드는 이것뿐이다.
+      max-file-size: 1MB
+      max-request-size: 2MB
   mail:
     properties:
       mail:

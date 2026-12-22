@@ -65,7 +65,8 @@ public class AdminOrderExportService {
             "수령방식",
             "주소",
             "환불은행",
-            "환불계좌"
+            "환불계좌",
+            "운송장"
     };
 
     private final ProjectRepository projectRepository;
@@ -228,7 +229,8 @@ public class AdminOrderExportService {
                 fulfillment.getMethod().name(),
                 buildAddress(fulfillment),
                 buyer.getRefundBank(),
-                buyer.getRefundAccount()
+                buyer.getRefundAccount(),
+                fulfillment.getTrackingInformation()
         );
     }
 
