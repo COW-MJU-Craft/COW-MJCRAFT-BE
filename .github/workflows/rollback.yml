@@ -76,7 +76,7 @@ jobs:
 
       - name: Coolify 배포 트리거
         run: |
-          curl -fSs -X GET "${{ secrets.COOLIFY_WEBHOOK_URL }}" \
+          curl -sS --fail-with-body -X POST "${{ secrets.COOLIFY_WEBHOOK_URL }}" \
             -H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}"
 
       - name: 롤백 확인 (smoke check)
