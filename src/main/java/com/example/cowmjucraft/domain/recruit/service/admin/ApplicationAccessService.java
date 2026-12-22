@@ -44,12 +44,13 @@ public class ApplicationAccessService {
     }
 
     ApplicationAccessService(String pin, JwtProperties jwtProperties, Clock clock) {
-        this.pin = pin;
+        // Ignore whitespace accidentally added when pasting the deployment value.
+        this.pin = pin == null ? "" : pin.strip();
         this.clock = clock;
         // PIN 변경 시 기존 열람 토큰도 무효화하며, 로그인 JWT와 서명 키를 분리한다.
         this.key = Keys.hmacShaKeyFor(mac(
                 Decoders.BASE64URL.decode(jwtProperties.getSecret()),
-                "application-access:" + pin
+                "application-access:" + this.pin
         ));
     }
 
@@ -60,7 +61,7 @@ public class ApplicationAccessService {
         if (!attempts.tryConsume(1)) {
             throw new RecruitException(RecruitErrorType.APPLICATION_ACCESS_LIMITED);
         }
-        if (candidate == null || !MessageDigest.isEqual(bytes(pin), bytes(candidate))) {
+        if (candidate == null || !MessageDigest.isEqual(bytes(pin), bytes(candidate.strip()))) {
             throw new RecruitException(RecruitErrorType.APPLICATION_ACCESS_INVALID_PIN);
         }
         attempts.addTokens(1);
@@ -96,7 +97,7 @@ public class ApplicationAccessService {
     }
 
     private void requireConfigured() {
-        if (pin == null || !pin.matches("[0-9]{6}")) {
+        if (pin.isEmpty()) {
             throw new RecruitException(RecruitErrorType.APPLICATION_ACCESS_NOT_CONFIGURED);
         }
     }

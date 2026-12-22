@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class ApplicationAccessControllerTest {
 
-    private static final String PIN = "073951";
+    private static final String PIN = "recruit test!29";
     private ApplicationAccessService accessService;
     private ApplicationAdminService applicationService;
     private MockMvc mvc;
@@ -44,7 +44,7 @@ class ApplicationAccessControllerTest {
         properties.setRefreshExpirationSeconds(7200);
         var jwt = new JwtTokenProvider(properties);
         authorization = "Bearer " + jwt.generateAdminAccessToken("admin");
-        accessService = new ApplicationAccessService(PIN, properties);
+        accessService = new ApplicationAccessService(PIN + "\n", properties);
         applicationService = mock(ApplicationAdminService.class);
         mvc = MockMvcBuilders.standaloneSetup(
                         new ApplicationAdminController(applicationService), new ApplicationAccessController(accessService))
@@ -122,14 +122,14 @@ class ApplicationAccessControllerTest {
     }
 
     @Test
-    void unlock_비로그인이나잘못된자릿수_발급거부() throws Exception {
+    void unlock_비로그인이나빈비밀번호_발급거부() throws Exception {
         // given & when & then
         mvc.perform(post("/api/admin/application-access")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"pin\":\"" + PIN + "\"}"))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/application-access")
                         .header(HttpHeaders.AUTHORIZATION, authorization)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"pin\":\"12345\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"pin\":\"   \"}"))
                 .andExpect(status().isUnprocessableEntity());
     }
 }
