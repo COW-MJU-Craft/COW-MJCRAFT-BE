@@ -2,6 +2,7 @@ package com.example.cowmjucraft.global.config.ratelimit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.cowmjucraft.global.config.CorsConfig;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import java.time.Duration;
@@ -26,7 +27,12 @@ class RateLimitFilterTest {
                 RateLimitRule.LOOKUP_ID_AVAILABILITY.getKey(), limit(3, Duration.ofMinutes(1)),
                 RateLimitRule.CUSTOMER_CREDENTIAL.getKey(), limit(3, Duration.ofMinutes(1))
         ));
-        filter = new RateLimitFilter(properties, new RateLimitService(properties), new ObjectMapper());
+        filter = new RateLimitFilter(
+                properties,
+                new RateLimitService(properties),
+                new ObjectMapper(),
+                new CorsConfig().corsConfigurationSource()
+        );
     }
 
     @Test
@@ -129,6 +135,92 @@ class RateLimitFilterTest {
 
         // then
         assertThat(call("/api/admin/login", unauthorized).getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void doFilter_허용된출처의429_CORS헤더와RetryAfter노출() throws Exception {
+        // given — 브라우저는 CORS 헤더가 없으면 429 응답을 읽지 못한다
+        FilterChain unauthorized = (req, res) -> ((MockHttpServletResponse) res).setStatus(401);
+        for (int i = 0; i < 3; i++) {
+            call("/api/admin/login", unauthorized);
+        }
+
+        // when
+        MockHttpServletResponse blocked = callFrom("POST", "/api/admin/login", "https://mju-craft.shop", unauthorized);
+
+        // then
+        assertThat(blocked.getStatus()).isEqualTo(429);
+        assertThat(blocked.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://mju-craft.shop");
+        assertThat(blocked.getHeader("Access-Control-Expose-Headers")).contains("Retry-After");
+        assertThat(blocked.getHeader("Retry-After")).isEqualTo("600");
+    }
+
+    @Test
+    void doFilter_허용되지않은출처의요청_CORS헤더없이거절() throws Exception {
+        // given
+        FilterChain unauthorized = (req, res) -> ((MockHttpServletResponse) res).setStatus(401);
+        for (int i = 0; i < 3; i++) {
+            call("/api/admin/login", unauthorized);
+        }
+
+        // when
+        MockHttpServletResponse blocked = callFrom("POST", "/api/admin/login", "https://evil.example", unauthorized);
+
+        // then
+        assertThat(blocked.getStatus()).isEqualTo(403);
+        assertThat(blocked.getHeader("Access-Control-Allow-Origin")).isNull();
+    }
+
+    @Test
+    void doFilter_잠금중사전요청_막지않고통과() throws Exception {
+        // given — 사전 요청(preflight)이 막히면 본 요청의 429도 브라우저에 전달되지 않는다
+        FilterChain unauthorized = (req, res) -> ((MockHttpServletResponse) res).setStatus(401);
+        for (int i = 0; i < 3; i++) {
+            call("/api/admin/login", unauthorized);
+        }
+        FilterChain preflightOk = (req, res) -> ((MockHttpServletResponse) res).setStatus(200);
+
+        // when
+        MockHttpServletRequest preflight = new MockHttpServletRequest("OPTIONS", "/api/admin/login");
+        preflight.setRemoteAddr(CLIENT_IP);
+        preflight.addHeader("Origin", "https://mju-craft.shop");
+        preflight.addHeader("Access-Control-Request-Method", "POST");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(preflight, response, preflightOk);
+
+        // then
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void doFilter_사전요청은_전부세는규칙에서도카운트하지않음() throws Exception {
+        // given
+        FilterChain ok = (req, res) -> ((MockHttpServletResponse) res).setStatus(200);
+
+        // when — 사전 요청을 한도보다 많이 보낸다
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest preflight = new MockHttpServletRequest("OPTIONS", "/api/orders/lookup-id/availability");
+            preflight.setRemoteAddr(CLIENT_IP);
+            preflight.addHeader("Origin", "https://mju-craft.shop");
+            preflight.addHeader("Access-Control-Request-Method", "GET");
+            filter.doFilter(preflight, new MockHttpServletResponse(), ok);
+        }
+
+        // then — 본 요청은 여전히 통과한다
+        assertThat(call("/api/orders/lookup-id/availability", ok).getStatus()).isEqualTo(200);
+    }
+
+    private MockHttpServletResponse callFrom(String method, String path, String origin, FilterChain chain)
+            throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        request.setRemoteAddr(CLIENT_IP);
+        request.setScheme("https");
+        request.setServerName("api.mju-craft.shop");
+        request.setServerPort(443);
+        request.addHeader("Origin", origin);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, chain);
+        return response;
     }
 
     private MockHttpServletResponse call(String path, FilterChain chain) throws Exception {

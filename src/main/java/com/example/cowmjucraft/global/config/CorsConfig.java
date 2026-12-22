@@ -30,7 +30,8 @@ public class CorsConfig {
         config.setExposedHeaders(List.of(
                 "ETag",
                 "Content-Disposition",
-                "Location"
+                "Location",
+                "Retry-After"
         ));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
