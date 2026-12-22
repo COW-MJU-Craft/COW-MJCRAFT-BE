@@ -63,4 +63,26 @@ class RateLimitCorsIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", ORIGIN));
     }
+
+    @Test
+    void lookup_한주문번호가잠겨도_같은IP의다른주문번호조회는계속됨() throws Exception {
+        // given — 같은 IP에서 한 주문번호를 한도(2회)만큼 틀린다
+        String locked = """
+                {"buyerName":"없는사람","orderNo":"20200102yyyyyy","phoneLast4":"0000"}
+                """;
+        String other = """
+                {"buyerName":"없는사람","orderNo":"20200102xxxxxx","phoneLast4":"0000"}
+                """;
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/orders/lookup").contentType(MediaType.APPLICATION_JSON).content(locked))
+                    .andExpect(status().isNotFound());
+        }
+
+        // when & then — 그 주문번호는 잠기고, 다른 주문번호는 컨트롤러까지 도달해 정상 응답(404)을 받는다
+        mockMvc.perform(post("/api/orders/lookup").contentType(MediaType.APPLICATION_JSON).content(locked))
+                .andExpect(status().isTooManyRequests());
+        mockMvc.perform(post("/api/orders/lookup").contentType(MediaType.APPLICATION_JSON).content(other))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("일치하는 주문이 없어요."));
+    }
 }
