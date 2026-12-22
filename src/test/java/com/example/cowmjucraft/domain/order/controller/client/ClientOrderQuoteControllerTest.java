@@ -11,7 +11,7 @@ import com.example.cowmjucraft.domain.order.dto.request.OrderQuoteRequestDto;
 import com.example.cowmjucraft.domain.order.dto.response.OrderQuoteResponseDto;
 import com.example.cowmjucraft.domain.order.service.OrderCompletePageService;
 import com.example.cowmjucraft.domain.order.service.OrderCreateService;
-import com.example.cowmjucraft.domain.order.service.OrderDetailQueryService;
+import com.example.cowmjucraft.domain.order.service.OrderLookupService;
 import com.example.cowmjucraft.domain.order.service.OrderLookupIdService;
 import com.example.cowmjucraft.domain.order.service.OrderQueryByTokenService;
 import com.example.cowmjucraft.domain.order.service.OrderQuoteService;
@@ -34,7 +34,7 @@ class ClientOrderQuoteControllerTest {
     @Mock
     private OrderLookupIdService orderLookupIdService;
     @Mock
-    private OrderDetailQueryService orderDetailQueryService;
+    private OrderLookupService orderLookupService;
     @Mock
     private OrderQueryByTokenService orderQueryByTokenService;
     @Mock
@@ -49,7 +49,7 @@ class ClientOrderQuoteControllerTest {
         ClientOrderController controller = new ClientOrderController(
                 orderCreateService,
                 orderLookupIdService,
-                orderDetailQueryService,
+                orderLookupService,
                 orderQueryByTokenService,
                 orderCompletePageService,
                 orderQuoteService

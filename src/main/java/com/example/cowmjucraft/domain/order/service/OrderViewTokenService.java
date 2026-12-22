@@ -38,11 +38,10 @@ public class OrderViewTokenService {
         return rawToken;
     }
 
+    /** 이미 나간 토큰 링크를 모두 폐기한다. 이메일을 정정했을 때 잘못된 수신자의 링크를 막는다. */
     @Transactional
-    public String rotateToken(Order order, LocalDateTime now) {
-        // 상태 변경 이후에는 항상 최신 주문 상태를 보도록 기존 링크를 폐기하고 새 토큰을 발급한다.
+    public void revokeTokens(Order order, LocalDateTime now) {
         orderViewTokenRepository.revokeActiveTokens(order.getId(), now);
-        return issueNewToken(order, now);
     }
 
     public String hashToken(String raw) {

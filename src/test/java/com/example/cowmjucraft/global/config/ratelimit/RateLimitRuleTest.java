@@ -31,4 +31,29 @@ class RateLimitRuleTest {
         // given & when & then
         assertThat(RateLimitRule.CUSTOMER_CREDENTIAL.matches("/api/projects")).isFalse();
     }
+
+    @Test
+    void matches_주문번호찾기코드발송경로_발송규칙이확인규칙보다먼저매칭된다() {
+        // given — 필터는 선언 순서대로 처음 매칭되는 규칙을 쓴다
+        String path = "/api/orders/find/email-code";
+
+        // when
+        RateLimitRule first = java.util.Arrays.stream(RateLimitRule.values())
+                .filter(rule -> rule.matches(path))
+                .findFirst()
+                .orElseThrow();
+
+        // then — 발송은 성공까지 모두 세는 규칙이어야 한다
+        assertThat(first).isEqualTo(RateLimitRule.ORDER_FIND_EMAIL_CODE);
+        assertThat(first.isCountOnlyFailures()).isFalse();
+    }
+
+    @Test
+    void matches_주문번호찾기확인과상세경로_실패만세는규칙에매칭된다() {
+        // given & when & then
+        assertThat(RateLimitRule.ORDER_FIND.matches("/api/orders/find/verify")).isTrue();
+        assertThat(RateLimitRule.ORDER_FIND.matches("/api/orders/find/20261222a7k3q9")).isTrue();
+        assertThat(RateLimitRule.ORDER_FIND.isCountOnlyFailures()).isTrue();
+        assertThat(RateLimitRule.ORDER_LOOKUP.matches("/api/orders/find/verify")).isFalse();
+    }
 }

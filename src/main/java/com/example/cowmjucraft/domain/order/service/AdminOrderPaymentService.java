@@ -36,7 +36,7 @@ public class AdminOrderPaymentService {
     private final ProjectItemRepository projectItemRepository;
     private final ItemOptionValueRepository itemOptionValueRepository;
     private final OrderBuyerRepository orderBuyerRepository;
-    private final OrderViewTokenService orderViewTokenService;
+    private final OrderLookupLinkBuilder orderLookupLinkBuilder;
     private final MailOutboxService mailOutboxService;
 
     @Transactional
@@ -84,8 +84,7 @@ public class AdminOrderPaymentService {
         OrderBuyer buyer = orderBuyerRepository.findById(orderId)
                 .orElseThrow(() -> new OrderException(OrderErrorType.BUYER_NOT_FOUND, "orderId=" + orderId));
 
-        String rawToken = orderViewTokenService.rotateToken(order, now);
-        String viewUrl = orderViewTokenService.buildOrderViewUrl(rawToken);
+        String viewUrl = orderLookupLinkBuilder.build(order.getOrderNo());
         mailOutboxService.enqueueStatusMail(
                 MailOutboxEventType.PAID_CONFIRMED,
                 order.getId(),

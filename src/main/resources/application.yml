@@ -66,9 +66,18 @@ app:
       admin-refresh:
         capacity: ${RATE_LIMIT_ADMIN_REFRESH_CAPACITY:20}
         window: ${RATE_LIMIT_ADMIN_REFRESH_WINDOW:PT1M}
+      # 이름 + 주문번호 + 전화번호 뒷 4자리 조회 — 실패만 센다. 5회 틀리면 3분 잠금.
       order-lookup:
-        capacity: ${RATE_LIMIT_ORDER_LOOKUP_CAPACITY:10}
-        window: ${RATE_LIMIT_ORDER_LOOKUP_WINDOW:PT10M}
+        capacity: ${RATE_LIMIT_ORDER_LOOKUP_CAPACITY:5}
+        window: ${RATE_LIMIT_ORDER_LOOKUP_WINDOW:PT3M}
+      # 주문번호 찾기 코드 발송 — 성공까지 모두 센다.
+      order-find-email-code:
+        capacity: ${RATE_LIMIT_ORDER_FIND_EMAIL_CODE_CAPACITY:20}
+        window: ${RATE_LIMIT_ORDER_FIND_EMAIL_CODE_WINDOW:PT1H}
+      # 주문번호 찾기 코드 확인·상세 조회 — 실패만 센다.
+      order-find:
+        capacity: ${RATE_LIMIT_ORDER_FIND_CAPACITY:5}
+        window: ${RATE_LIMIT_ORDER_FIND_WINDOW:PT3M}
       application-read:
         capacity: ${RATE_LIMIT_APPLICATION_READ_CAPACITY:10}
         window: ${RATE_LIMIT_APPLICATION_READ_WINDOW:PT10M}

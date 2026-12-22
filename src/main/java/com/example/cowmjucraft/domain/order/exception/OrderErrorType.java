@@ -15,10 +15,13 @@ public enum OrderErrorType implements ErrorCode {
     INVALID_VIEW_TOKEN(404, "유효하지 않은 조회 링크입니다."),
     ORDER_COMPLETE_PAGE_NOT_FOUND(404, "주문 완료 페이지 설정을 찾을 수 없습니다."),
     ORDER_POLICY_NOT_FOUND(404, "주문 정책 설정을 찾을 수 없습니다."),
+    /** 주문번호·이름·전화번호 중 무엇이 틀렸는지 구분하지 않는다. */
+    ORDER_LOOKUP_NOT_MATCHED(404, "일치하는 주문이 없어요."),
 
     EXPIRED_VIEW_TOKEN(410, "만료되었거나 폐기된 조회 링크입니다."),
 
-    INVALID_LOOKUP_CREDENTIALS(401, "조회 아이디 또는 비밀번호가 올바르지 않습니다."),
+    /** 토큰 없음·변조·만료를 구분하지 않는다. */
+    INVALID_FIND_TOKEN(401, "인증이 만료되었어요. 다시 인증해 주세요."),
 
     DUPLICATED_LOOKUP_ID(409, "이미 사용 중인 조회 아이디입니다."),
     ITEM_NOT_AVAILABLE(409, "판매 중인 상품만 주문할 수 있습니다."),

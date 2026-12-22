@@ -2,7 +2,6 @@ package com.example.cowmjucraft.domain.order.service;
 
 import com.example.cowmjucraft.domain.order.dto.response.OrderDetailResponseDto;
 import com.example.cowmjucraft.domain.order.entity.Order;
-import com.example.cowmjucraft.domain.order.entity.OrderAuth;
 import com.example.cowmjucraft.domain.order.entity.OrderBuyer;
 import com.example.cowmjucraft.domain.order.entity.OrderCompletePage;
 import com.example.cowmjucraft.domain.order.entity.OrderFulfillment;
@@ -11,7 +10,6 @@ import com.example.cowmjucraft.domain.order.entity.OrderItemOption;
 import com.example.cowmjucraft.domain.order.entity.OrderViewToken;
 import com.example.cowmjucraft.domain.order.exception.OrderErrorType;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
-import com.example.cowmjucraft.domain.order.repository.OrderAuthRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderBuyerRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderCompletePageRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderFulfillmentRepository;
@@ -20,7 +18,6 @@ import com.example.cowmjucraft.domain.order.repository.OrderItemRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderViewTokenRepository;
 
-import com.example.cowmjucraft.global.security.CredentialMatcher;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -34,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OrderDetailQueryService {
 
-    private final OrderAuthRepository orderAuthRepository;
     private final OrderViewTokenRepository orderViewTokenRepository;
     private final OrderItemRepository orderItemRepository;
     private final OrderItemOptionRepository orderItemOptionRepository;
@@ -42,24 +38,7 @@ public class OrderDetailQueryService {
     private final OrderFulfillmentRepository orderFulfillmentRepository;
     private final OrderRepository orderRepository;
     private final OrderViewTokenService orderViewTokenService;
-    private final CredentialMatcher credentialMatcher;
     private final OrderCompletePageRepository orderCompletePageRepository;
-
-    @Transactional(readOnly = true)
-    public OrderDetailResponseDto getByLookupIdAndPassword(String lookupId, String password) {
-        String normalizedLookupId = normalizeRequiredText(lookupId, "lookupId");
-        String normalizedPassword = normalizeRequiredText(password, "password");
-
-        // 조회 아이디가 없어도 해시 연산을 수행해 응답 시간으로 존재 여부가 드러나지 않게 한다.
-        OrderAuth orderAuth = orderAuthRepository.findByLookupId(normalizedLookupId).orElse(null);
-        String storedHash = orderAuth == null ? null : orderAuth.getPasswordHash();
-
-        if (!credentialMatcher.matches(normalizedPassword, storedHash)) {
-            throw invalidLookupCredentials();
-        }
-
-        return buildOrderDetail(orderAuth.getOrder());
-    }
 
     @Transactional(readOnly = true)
     public OrderDetailResponseDto getByViewToken(String plainToken) {
@@ -162,16 +141,5 @@ public class OrderDetailQueryService {
                 paymentInformation,
                 items
         );
-    }
-
-    private String normalizeRequiredText(String value, String fieldName) {
-        if (value == null || value.isBlank()) {
-            throw OrderException.requiredField(OrderErrorType.REQUIRED_FIELD_MISSING, fieldName);
-        }
-        return value.trim();
-    }
-
-    private OrderException invalidLookupCredentials() {
-        return new OrderException(OrderErrorType.INVALID_LOOKUP_CREDENTIALS);
     }
 }

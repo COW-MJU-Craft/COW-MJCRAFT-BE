@@ -20,7 +20,7 @@ public class AdminOrderRefundService {
 
     private final OrderRepository orderRepository;
     private final OrderBuyerRepository orderBuyerRepository;
-    private final OrderViewTokenService orderViewTokenService;
+    private final OrderLookupLinkBuilder orderLookupLinkBuilder;
     private final MailOutboxService mailOutboxService;
 
     @Transactional
@@ -36,14 +36,13 @@ public class AdminOrderRefundService {
         OrderBuyer buyer = orderBuyerRepository.findById(orderId)
                 .orElseThrow(() -> new OrderException(OrderErrorType.BUYER_NOT_FOUND, "orderId=" + orderId));
 
-        String rawToken = orderViewTokenService.rotateToken(order, now);
         mailOutboxService.enqueueStatusMail(
                 MailOutboxEventType.REFUNDED,
                 order.getId(),
                 buyer.getEmail(),
                 buyer.getName(),
                 order.getOrderNo(),
-                orderViewTokenService.buildOrderViewUrl(rawToken),
+                orderLookupLinkBuilder.build(order.getOrderNo()),
                 null,
                 now
         );

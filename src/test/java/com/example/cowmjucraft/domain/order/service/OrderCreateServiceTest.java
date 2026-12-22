@@ -84,6 +84,9 @@ class OrderCreateServiceTest {
 
     @Mock
     private CustomerAccountService customerAccountService;
+
+    @Mock
+    private OrderLookupLinkBuilder orderLookupLinkBuilder;
     @Mock
     private ProjectRepository projectRepository;
 
@@ -114,7 +117,9 @@ class OrderCreateServiceTest {
                 new PasswordPolicy(),
                 projectRepository,
                 orderPricingService,
-                customerAccountService
+                customerAccountService,
+                new OrderNoGenerator(),
+                orderLookupLinkBuilder
         );
     }
 
@@ -130,13 +135,13 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         var response = orderCreateService.createOrder(request(60));
 
         assertThat(response.representativeProjectId()).isEqualTo(10L);
         assertThat(response.projectOrderNo()).isEqualTo(1L);
-        assertThat(response.orderNo()).matches("P10-1-\\d{8}-\\d{6}");
+        assertThat(response.orderNo()).matches("\\d{8}[a-z2-9]{6}");
         verify(orderItemRepository).saveAll(any());
         verify(mailOutboxService).enqueueOrderViewLink(
                 any(), any(), any(), any(), any(), any());
@@ -154,7 +159,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         orderCreateService.createOrder(request(61));
 
@@ -186,7 +191,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(deliveryRequest(1));
@@ -208,7 +213,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(request(1));
@@ -250,8 +255,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token"))
-                .thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(multiProjectRequest);
@@ -259,7 +263,7 @@ class OrderCreateServiceTest {
         // then
         assertThat(response.representativeProjectId()).isEqualTo(20L);
         assertThat(response.projectOrderNo()).isEqualTo(1L);
-        assertThat(response.orderNo()).matches("P20-1-\\d{8}-\\d{6}");
+        assertThat(response.orderNo()).matches("\\d{8}[a-z2-9]{6}");
         assertThat(secondProject.getLastOrderNo()).isZero();
     }
 
@@ -281,7 +285,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         orderCreateService.createOrder(requestWithOption(2, 200L));
@@ -390,7 +394,7 @@ class OrderCreateServiceTest {
             return order;
         });
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(requestWithoutLookup(1));
@@ -417,7 +421,7 @@ class OrderCreateServiceTest {
             return order;
         });
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(requestWithoutLookup(1));
@@ -442,7 +446,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(request(1));

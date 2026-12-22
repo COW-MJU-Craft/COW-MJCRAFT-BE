@@ -32,6 +32,7 @@ public class AdminOrderBuyerEmailService {
     private final OrderBuyerRepository orderBuyerRepository;
     private final CustomerAccountService customerAccountService;
     private final OrderViewTokenService orderViewTokenService;
+    private final OrderLookupLinkBuilder orderLookupLinkBuilder;
     private final MailOutboxService mailOutboxService;
 
     @Transactional
@@ -50,14 +51,14 @@ public class AdminOrderBuyerEmailService {
         Customer customer = customerAccountService.findForOrder(email, now).orElse(null);
         order.reassignCustomer(customer);
 
-        // 잘못된 주소로 나간 링크는 폐기하고 새 링크를 정정된 주소로 다시 보낸다.
-        String rawViewToken = orderViewTokenService.rotateToken(order, now);
+        // 잘못된 주소로 나간 토큰 링크는 폐기하고, 주문번호 안내를 정정된 주소로 다시 보낸다.
+        orderViewTokenService.revokeTokens(order, now);
         mailOutboxService.enqueueOrderViewLink(
                 order.getId(),
                 email,
                 buyer.getName(),
                 order.getOrderNo(),
-                orderViewTokenService.buildOrderViewUrl(rawViewToken),
+                orderLookupLinkBuilder.build(order.getOrderNo()),
                 order.getDepositDeadline()
         );
     }

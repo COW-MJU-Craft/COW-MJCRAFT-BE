@@ -40,7 +40,7 @@ class AdminOrderQueryServiceTest {
     @Mock
     private OrderDetailQueryService orderDetailQueryService;
     @Mock
-    private OrderViewTokenService orderViewTokenService;
+    private OrderLookupLinkBuilder orderLookupLinkBuilder;
     @Mock
     private MailOutboxService mailOutboxService;
 
@@ -53,7 +53,7 @@ class AdminOrderQueryServiceTest {
                 orderBuyerRepository,
                 new AdminOrderListAssembler(orderBuyerRepository, orderFulfillmentRepository),
                 orderDetailQueryService,
-                orderViewTokenService,
+                orderLookupLinkBuilder,
                 mailOutboxService
         );
     }
@@ -95,7 +95,7 @@ class AdminOrderQueryServiceTest {
                 eq("buyer@example.com"),
                 eq("홍길동"),
                 eq("ORD-001"),
-                eq("https://example.com/orders/view?token=token"),
+                eq("https://example.com/lookup#orderNo=test"),
                 eq("단순 변심"),
                 any()
         );
@@ -118,7 +118,7 @@ class AdminOrderQueryServiceTest {
                 eq("buyer@example.com"),
                 eq("홍길동"),
                 eq("ORD-001"),
-                eq("https://example.com/orders/view?token=token"),
+                eq("https://example.com/lookup#orderNo=test"),
                 eq("환불 요청"),
                 any()
         );
@@ -127,9 +127,7 @@ class AdminOrderQueryServiceTest {
     private void prepare(Order order) {
         when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
         when(orderBuyerRepository.findById(10L)).thenReturn(Optional.of(buyer(order)));
-        when(orderViewTokenService.rotateToken(eq(order), any())).thenReturn("token");
-        when(orderViewTokenService.buildOrderViewUrl("token"))
-                .thenReturn("https://example.com/orders/view?token=token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
     }
 
     private Order order(OrderStatus status) {

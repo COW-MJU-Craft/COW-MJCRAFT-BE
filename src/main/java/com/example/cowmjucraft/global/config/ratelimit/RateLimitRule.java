@@ -20,8 +20,17 @@ public enum RateLimitRule {
     /** 관리자 토큰 재발급 — 실패한 시도만 센다. */
     ADMIN_REFRESH("admin-refresh", List.of("/api/admin/refresh"), true),
 
-    /** 비회원 주문 조회 — 실패한 시도만 센다. */
+    /** 비회원 주문 조회(이름 + 주문번호 + 전화번호 뒷 4자리) — 실패한 시도만 센다. */
     ORDER_LOOKUP("order-lookup", List.of("/api/orders/lookup"), true),
+
+    /**
+     * 주문번호 찾기 코드 발송 — 성공·실패를 가리지 않고 모두 센다 (응답이 항상 202).
+     * {@link #ORDER_FIND}보다 먼저 선언해야 한다 — 필터가 처음 매칭되는 규칙을 쓴다.
+     */
+    ORDER_FIND_EMAIL_CODE("order-find-email-code", List.of("/api/orders/find/email-code"), false),
+
+    /** 주문번호 찾기 코드 확인·토큰으로 상세 조회 — 실패한 시도만 센다. */
+    ORDER_FIND("order-find", List.of("/api/orders/find"), true),
 
     /** 지원서·결과 조회 — 실패한 시도만 센다. */
     APPLICATION_READ("application-read", List.of("/api/application/read", "/api/result"), true),
