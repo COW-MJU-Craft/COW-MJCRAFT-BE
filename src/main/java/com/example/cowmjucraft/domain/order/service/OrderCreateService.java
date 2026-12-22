@@ -104,10 +104,9 @@ public class OrderCreateService {
         }
         long projectOrderNo = representativeProject.issueNextOrderNo();
 
-        // 이메일만으로 고객 행을 만들거나 재사용한다.
-        // 프로필과 비밀번호는 건드리지 않는다 — 주문 생성은 인증을 받지 않으므로,
-        // 남의 이메일로 주문해 그 사람 정보를 덮어쓰는 경로가 되면 안 된다.
-        Customer customer = customerAccountService.upsertForOrder(request.buyer().email(), now);
+        // 이미 고객 행이 있는 이메일이면 연결만 한다. 없으면 만들지 않고 null로 둔다 —
+        // 주문자 정보는 order_buyer에 따로 저장된다.
+        Customer customer = customerAccountService.findForOrder(request.buyer().email(), now).orElse(null);
 
         boolean privacyAgreed = true;
         boolean refundAgreed = true;

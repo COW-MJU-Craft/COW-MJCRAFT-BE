@@ -30,10 +30,11 @@ public interface ClientCustomerControllerDocs {
     ResponseEntity<ApiResult<Void>> sendEmailCode(CustomerEmailCodeRequestDto request, HttpServletRequest httpRequest);
 
     @Operation(
-            summary = "정보 등록 · 비밀번호 재설정",
+            summary = "이메일 인증 확인 · 비밀번호 재설정",
             description = """
-                    코드로 이메일 소유를 증명하고 비밀번호를 저장한다.
-                    고객이 없으면 만들고, 있으면 비밀번호를 갱신한다 — 그 갱신이 곧 재설정이다.
+                    코드로 이메일 소유를 증명한다. 주문 전 이메일 인증이 이 API를 쓴다.
+                    고객 정보가 없는 이메일은 코드만 확인하고 아무것도 저장하지 않는다 (profileSaved=false).
+                    이미 고객 정보가 있는 이메일은 비밀번호를 갱신한다 — 그 갱신이 곧 재설정이다.
                     profile을 생략하면 기존 프로필은 건드리지 않는다.
                     """
     )

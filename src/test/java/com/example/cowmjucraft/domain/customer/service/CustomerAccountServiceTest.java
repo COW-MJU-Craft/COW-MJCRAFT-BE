@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 
 import com.example.cowmjucraft.domain.customer.dto.request.CustomerEnrollRequestDto;
@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -39,9 +38,6 @@ class CustomerAccountServiceTest {
 
     @Mock
     private CustomerRepository customerRepository;
-
-    @Mock
-    private CustomerCreator customerCreator;
 
     @Mock
     private CustomerEmailCodeService customerEmailCodeService;
@@ -57,7 +53,6 @@ class CustomerAccountServiceTest {
         passwordEncoder = new BCryptPasswordEncoder();
         customerAccountService = new CustomerAccountService(
                 customerRepository,
-                customerCreator,
                 customerEmailCodeService,
                 customerCredentialService,
                 passwordEncoder,
@@ -66,27 +61,40 @@ class CustomerAccountServiceTest {
     }
 
     @Test
-    void enroll_신규고객_생성후비밀번호와프로필저장() {
-        // given — 최초 조회는 없음, INSERT 후 재조회는 새로 만든 managed 엔티티를 돌려준다
-        Customer created = new Customer(EMAIL);
-        given(customerRepository.findByEmail(EMAIL))
-                .willReturn(Optional.empty(), Optional.of(created));
+    void enroll_고객행없는이메일_코드만확인하고행을만들지않는다() {
+        // given — 처음 쓰는 이메일
+        given(customerRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
 
         // when
         CustomerEnrollResponseDto response = customerAccountService.enroll(
                 new CustomerEnrollRequestDto(EMAIL, CODE, PASSWORD, profile())
         );
 
-        // then — 새 행은 별도 트랜잭션(CustomerCreator)에서 INSERT되고, 이후 변경은 재조회한 행에 반영된다
-        then(customerCreator).should().insert(EMAIL);
-
+        // then — 코드는 소모하고, 고객 행은 저장하지 않는다
+        then(customerEmailCodeService).should().verifyAndConsume(eq(EMAIL), eq(CODE), any());
+        then(customerRepository).should(never()).save(any());
+        then(customerRepository).should(never()).saveAndFlush(any());
         assertThat(response.email()).isEqualTo(EMAIL);
+        assertThat(response.profileSaved()).isFalse();
+    }
+
+    @Test
+    void enroll_기존고객_프로필을보내면저장한다() {
+        // given
+        Customer existing = new Customer(EMAIL);
+        given(customerRepository.findByEmail(EMAIL)).willReturn(Optional.of(existing));
+
+        // when
+        CustomerEnrollResponseDto response = customerAccountService.enroll(
+                new CustomerEnrollRequestDto(EMAIL, CODE, PASSWORD, profile())
+        );
+
+        // then
         assertThat(response.profileSaved()).isTrue();
-        assertThat(created.getEmailVerifiedAt()).isNotNull();
-        assertThat(passwordEncoder.matches(PASSWORD, created.getPasswordHash())).isTrue();
-        assertThat(created.getName()).isEqualTo("김윤진");
+        assertThat(existing.getEmailVerifiedAt()).isNotNull();
+        assertThat(existing.getName()).isEqualTo("김윤진");
         // 전화번호는 숫자만 남긴다
-        assertThat(created.getPhone()).isEqualTo("01023456789");
+        assertThat(existing.getPhone()).isEqualTo("01023456789");
     }
 
     @Test
@@ -99,8 +107,7 @@ class CustomerAccountServiceTest {
         // when
         customerAccountService.enroll(new CustomerEnrollRequestDto(EMAIL, CODE, PASSWORD, null));
 
-        // then — 새 행을 만들지 않고 기존 행의 비밀번호만 바꾼다
-        then(customerCreator).should(never()).insert(anyString());
+        // then — 기존 행의 비밀번호만 바꾼다
         assertThat(passwordEncoder.matches(PASSWORD, existing.getPasswordHash())).isTrue();
     }
 
@@ -152,45 +159,21 @@ class CustomerAccountServiceTest {
     }
 
     @Test
-    void upsertForOrder_신규이메일_고객생성하고프로필은비운다() {
-        // given — 최초 조회는 없음, INSERT 후 재조회로 managed 엔티티를 얻는다
-        Customer created = new Customer(EMAIL);
-        given(customerRepository.findByEmail(EMAIL))
-                .willReturn(Optional.empty(), Optional.of(created));
-        LocalDateTime now = LocalDateTime.now();
+    void findForOrder_고객행없는이메일_빈값이고행을만들지않는다() {
+        // given
+        given(customerRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
 
-        // when
-        Customer customer = customerAccountService.upsertForOrder("  YunJin@MJU.ac.KR ", now);
-
-        // then — 주문 생성은 인증을 받지 않으므로 비밀번호·프로필을 쓰면 안 된다
-        then(customerCreator).should().insert(EMAIL);
-        assertThat(customer.getEmail()).isEqualTo(EMAIL);
-        assertThat(customer.getPasswordHash()).isNull();
-        assertThat(customer.getProfileSavedAt()).isNull();
-        assertThat(customer.getLastOrderedAt()).isEqualTo(now);
-    }
-
-    @Test
-    void upsertForOrder_동시생성충돌_상대가만든행을재사용한다() {
-        // given — 최초 조회는 없어 INSERT를 시도하지만, 그 사이 상대가 같은 이메일로 먼저 만들어
-        //         UNIQUE 제약에 걸린다. 이후 재조회는 상대가 만든 행을 돌려준다.
-        Customer concurrent = new Customer(EMAIL);
-        given(customerRepository.findByEmail(EMAIL))
-                .willReturn(Optional.empty(), Optional.of(concurrent));
-        willThrow(new DataIntegrityViolationException("duplicate email"))
-                .given(customerCreator).insert(EMAIL);
-        LocalDateTime now = LocalDateTime.now();
-
-        // when — 충돌을 삼키고 예외 없이 상대 행을 재사용한다
-        Customer customer = customerAccountService.upsertForOrder(EMAIL, now);
+        // when — 이메일은 정규화해서 찾는다
+        Optional<Customer> customer = customerAccountService.findForOrder("  YunJin@MJU.ac.KR ", LocalDateTime.now());
 
         // then
-        assertThat(customer).isSameAs(concurrent);
-        assertThat(customer.getLastOrderedAt()).isEqualTo(now);
+        assertThat(customer).isEmpty();
+        then(customerRepository).should(never()).save(any());
+        then(customerRepository).should(never()).saveAndFlush(any());
     }
 
     @Test
-    void upsertForOrder_기존이메일_재사용하고프로필을덮어쓰지않는다() {
+    void findForOrder_기존이메일_재사용하고프로필을덮어쓰지않는다() {
         // given — 이미 정보를 저장해둔 고객
         Customer existing = new Customer(EMAIL);
         existing.setPassword(passwordEncoder.encode(PASSWORD), LocalDateTime.now());
@@ -199,14 +182,13 @@ class CustomerAccountServiceTest {
         LocalDateTime now = LocalDateTime.now();
 
         // when — 남이 이 이메일로 주문해도 프로필이 바뀌면 안 된다
-        Customer customer = customerAccountService.upsertForOrder(EMAIL, now);
+        Optional<Customer> customer = customerAccountService.findForOrder(EMAIL, now);
 
         // then
-        assertThat(customer).isSameAs(existing);
-        assertThat(customer.getName()).isEqualTo("김윤진");
-        assertThat(customer.getPasswordHash()).isNotNull();
-        assertThat(customer.getLastOrderedAt()).isEqualTo(now);
-        then(customerCreator).should(never()).insert(anyString());
+        assertThat(customer).containsSame(existing);
+        assertThat(existing.getName()).isEqualTo("김윤진");
+        assertThat(existing.getPasswordHash()).isNotNull();
+        assertThat(existing.getLastOrderedAt()).isEqualTo(now);
     }
 
     @Test
