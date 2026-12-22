@@ -54,6 +54,14 @@ analytics:
     cache-ttl: ${GA_CACHE_TTL:PT15M}
 
 app:
+  # 입금 기한이 지난 입금 대기 주문의 자동 취소. 되돌릴 수 없는 작업이라 기본값은 꺼짐.
+  # deadline-from: 입금 기한이 이 시각 이후인 주문만 취소한다 (예: 2026-12-24T00:00:00).
+  # 비워 두면 기한이 지난 주문 전부가 대상이 된다.
+  order-auto-cancel:
+    enabled: ${ORDER_AUTO_CANCEL_ENABLED:false}
+    cron: ${ORDER_AUTO_CANCEL_CRON:0 0 9 * * *}
+    deadline-from: ${ORDER_AUTO_CANCEL_DEADLINE_FROM:}
+
   # 인증·조회 엔드포인트 요청 제한. 값은 재배포 없이 환경변수로 조정한다.
   # 단일 인스턴스 전제의 인메모리 구현 — 스케일아웃 시 Redis 기반으로 교체해야 한다.
   rate-limit:

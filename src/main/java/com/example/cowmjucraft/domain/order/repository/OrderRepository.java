@@ -21,6 +21,21 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     /** 대소문자만 다른 후보들로 주문번호를 찾는다. */
     List<Order> findAllByOrderNoIn(Collection<String> orderNos);
+
+    /** 입금 기한이 지난 입금 대기 주문. 기한이 {@code deadlineFrom} 이전인 주문은 제외한다. */
+    @Query("""
+            select o.id
+            from Order o
+            where o.status = :status
+              and o.depositDeadline < :now
+              and o.depositDeadline >= :deadlineFrom
+            order by o.id asc
+            """)
+    List<Long> findExpiredPendingDepositIds(
+            @Param("status") OrderStatus status,
+            @Param("now") LocalDateTime now,
+            @Param("deadlineFrom") LocalDateTime deadlineFrom
+    );
     /** 고객의 주문 목록. 최신 주문이 먼저 온다. */
     List<Order> findAllByCustomerIdOrderByCreatedAtDescIdDesc(Long customerId);
 
