@@ -27,13 +27,10 @@ import com.example.cowmjucraft.domain.project.entity.Project;
 import com.example.cowmjucraft.domain.project.exception.ProjectErrorType;
 import com.example.cowmjucraft.domain.project.exception.ProjectException;
 import com.example.cowmjucraft.domain.project.repository.ProjectRepository;
-import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import com.example.cowmjucraft.global.security.PasswordPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,8 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OrderCreateService {
 
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-    private static final DateTimeFormatter ORDER_NO_TIME_FORMAT = DateTimeFormatter.ofPattern("MMddHHmm");
+    private static final int ORDER_NO_MAX_RETRIES = 5;
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -60,6 +56,8 @@ public class OrderCreateService {
     private final ProjectRepository projectRepository;
     private final OrderPricingService orderPricingService;
     private final CustomerAccountService customerAccountService;
+    private final OrderNoGenerator orderNoGenerator;
+    private final OrderLookupLinkBuilder orderLookupLinkBuilder;
 
     @Transactional
     public OrderCreateResponseDto createOrder(OrderCreateRequestDto request) {
@@ -112,7 +110,7 @@ public class OrderCreateService {
         boolean refundAgreed = true;
         boolean cancelRiskAgreed = true;
         Order order = new Order(
-                generateOrderNo(representativeProjectId, projectOrderNo, now),
+                issueOrderNo(today),
                 customer,
                 representativeProject,
                 projectOrderNo,
@@ -207,7 +205,7 @@ public class OrderCreateService {
         String rawViewToken = orderViewTokenService.issueNewToken(savedOrder, now);
 
         OrderCreateBuyerRequestDto buyerForMail = request.buyer();
-        String viewUrl = orderViewTokenService.buildOrderViewUrl(rawViewToken);
+        String viewUrl = orderLookupLinkBuilder.build(savedOrder.getOrderNo());
         mailOutboxService.enqueueOrderViewLink(
                 savedOrder.getId(),
                 buyerForMail.email(),
@@ -244,11 +242,13 @@ public class OrderCreateService {
         }
     }
 
-    private String generateOrderNo(Long projectId, long projectOrderNo, LocalDateTime now) {
-        return "P" + projectId
-                + "-" + projectOrderNo
-                + "-" + now.format(ORDER_NO_TIME_FORMAT)
-                + "-" + String.format(Locale.ROOT, "%06d", SECURE_RANDOM.nextInt(1_000_000));
+    /** 같은 날 같은 6자가 나올 확률은 무시할 만하지만, 겹치면 유니크 제약 오류 대신 다시 뽑는다. */
+    private String issueOrderNo(LocalDate today) {
+        String orderNo = orderNoGenerator.generate(today);
+        for (int attempt = 0; attempt < ORDER_NO_MAX_RETRIES && orderRepository.existsByOrderNo(orderNo); attempt++) {
+            orderNo = orderNoGenerator.generate(today);
+        }
+        return orderNo;
     }
 
     private String normalizeRequiredText(String value, String fieldName) {

@@ -21,7 +21,7 @@ import org.thymeleaf.context.Context;
 public class EmailService {
 
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final String ORDER_VIEW_SUBJECT = "[명지공방(明智工房)] 주문 조회 링크 안내";
+    private static final String ORDER_VIEW_SUBJECT = "[명지공방(明智工房)] 주문 접수 안내";
     private static final String ORDER_STATUS_SUBJECT = "[명지공방(明智工房)] 주문 상태 변경 안내";
 
     private final JavaMailSender mailSender;

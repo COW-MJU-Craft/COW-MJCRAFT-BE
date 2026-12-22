@@ -1,28 +1,33 @@
 package com.example.cowmjucraft.domain.order.controller.client;
 
 import com.example.cowmjucraft.domain.order.dto.request.OrderCreateRequestDto;
+import com.example.cowmjucraft.domain.order.dto.request.OrderFindEmailCodeRequestDto;
+import com.example.cowmjucraft.domain.order.dto.request.OrderFindVerifyRequestDto;
 import com.example.cowmjucraft.domain.order.dto.request.OrderLookupRequestDto;
 import com.example.cowmjucraft.domain.order.dto.request.OrderQuoteRequestDto;
 import com.example.cowmjucraft.domain.order.dto.response.OrderCompletePageResponseDto;
 import com.example.cowmjucraft.domain.order.dto.response.OrderCreateResponseDto;
 import com.example.cowmjucraft.domain.order.dto.response.OrderDetailResponseDto;
+import com.example.cowmjucraft.domain.order.dto.response.OrderFindVerifyResponseDto;
 import com.example.cowmjucraft.domain.order.dto.response.OrderLookupIdAvailabilityResponseDto;
 import com.example.cowmjucraft.domain.order.dto.response.OrderQuoteResponseDto;
 import com.example.cowmjucraft.domain.order.exception.OrderErrorType;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.service.OrderCompletePageService;
 import com.example.cowmjucraft.domain.order.service.OrderCreateService;
-import com.example.cowmjucraft.domain.order.service.OrderDetailQueryService;
 import com.example.cowmjucraft.domain.order.service.OrderLookupIdService;
+import com.example.cowmjucraft.domain.order.service.OrderLookupService;
 import com.example.cowmjucraft.domain.order.service.OrderQueryByTokenService;
 import com.example.cowmjucraft.domain.order.service.OrderQuoteService;
 import com.example.cowmjucraft.global.response.ApiResponse;
 import com.example.cowmjucraft.global.response.ApiResult;
 import com.example.cowmjucraft.global.response.type.SuccessType;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -36,10 +41,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClientOrderController implements ClientOrderControllerDocs {
 
     static final String ORDER_VIEW_TOKEN_HEADER = "X-Order-View-Token";
+    static final String ORDER_FIND_TOKEN_HEADER = "X-Order-Find-Token";
 
     private final OrderCreateService orderCreateService;
     private final OrderLookupIdService orderLookupIdService;
-    private final OrderDetailQueryService orderDetailQueryService;
+    private final OrderLookupService orderLookupService;
     private final OrderQueryByTokenService orderQueryByTokenService;
     private final OrderCompletePageService orderCompletePageService;
     private final OrderQuoteService orderQuoteService;
@@ -75,8 +81,38 @@ public class ClientOrderController implements ClientOrderControllerDocs {
     ) {
         return ApiResponse.of(
                 SuccessType.SUCCESS,
-                orderDetailQueryService.getByLookupIdAndPassword(request.lookupId(), request.password())
+                orderLookupService.lookup(request.buyerName(), request.orderNo(), request.phoneLast4())
         );
+    }
+
+    @PostMapping("/orders/find/email-code")
+    @Override
+    public ResponseEntity<ApiResult<Void>> sendOrderFindCode(
+            @Valid @RequestBody OrderFindEmailCodeRequestDto request,
+            HttpServletRequest httpRequest
+    ) {
+        orderLookupService.sendFindCode(request.email(), httpRequest.getRemoteAddr());
+        return ApiResponse.of(SuccessType.ACCEPTED);
+    }
+
+    @PostMapping("/orders/find/verify")
+    @Override
+    public ResponseEntity<ApiResult<OrderFindVerifyResponseDto>> verifyOrderFindCode(
+            @Valid @RequestBody OrderFindVerifyRequestDto request
+    ) {
+        return ApiResponse.of(
+                SuccessType.SUCCESS,
+                orderLookupService.verifyFindCode(request.email(), request.code())
+        );
+    }
+
+    @GetMapping("/orders/find/{orderNo}")
+    @Override
+    public ResponseEntity<ApiResult<OrderDetailResponseDto>> getOrderByFindToken(
+            @RequestHeader(name = ORDER_FIND_TOKEN_HEADER, required = false) String findToken,
+            @PathVariable("orderNo") String orderNo
+    ) {
+        return ApiResponse.of(SuccessType.SUCCESS, orderLookupService.getByFindToken(findToken, orderNo));
     }
 
     @GetMapping("/orders/view")

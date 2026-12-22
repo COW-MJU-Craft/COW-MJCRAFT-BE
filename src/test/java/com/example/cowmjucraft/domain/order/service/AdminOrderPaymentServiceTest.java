@@ -52,7 +52,7 @@ class AdminOrderPaymentServiceTest {
     @Mock
     private OrderBuyerRepository orderBuyerRepository;
     @Mock
-    private OrderViewTokenService orderViewTokenService;
+    private OrderLookupLinkBuilder orderLookupLinkBuilder;
     @Mock
     private MailOutboxService mailOutboxService;
 
@@ -67,7 +67,7 @@ class AdminOrderPaymentServiceTest {
                 projectItemRepository,
                 itemOptionValueRepository,
                 orderBuyerRepository,
-                orderViewTokenService,
+                orderLookupLinkBuilder,
                 mailOutboxService
         );
     }
@@ -83,8 +83,7 @@ class AdminOrderPaymentServiceTest {
         when(orderItemRepository.findAllByOrderIdOrderByProjectItemIdAsc(10L)).thenReturn(List.of(orderItem));
         when(projectItemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(item));
         when(orderBuyerRepository.findById(10L)).thenReturn(Optional.of(buyer));
-        when(orderViewTokenService.rotateToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         adminOrderPaymentService.confirmPaid(10L);
 
@@ -107,8 +106,7 @@ class AdminOrderPaymentServiceTest {
         when(orderItemRepository.findAllByOrderIdOrderByProjectItemIdAsc(10L)).thenReturn(List.of(orderItem));
         when(projectItemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(item));
         when(orderBuyerRepository.findById(10L)).thenReturn(Optional.of(buyer));
-        when(orderViewTokenService.rotateToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         adminOrderPaymentService.confirmPaid(10L);
 
@@ -133,8 +131,7 @@ class AdminOrderPaymentServiceTest {
         when(orderItemOptionRepository.findByOrderItemIdIn(List.of(900L))).thenReturn(List.of(orderItemOption));
         when(itemOptionValueRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(black));
         when(orderBuyerRepository.findById(10L)).thenReturn(Optional.of(buyer));
-        when(orderViewTokenService.rotateToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         adminOrderPaymentService.confirmPaid(10L);

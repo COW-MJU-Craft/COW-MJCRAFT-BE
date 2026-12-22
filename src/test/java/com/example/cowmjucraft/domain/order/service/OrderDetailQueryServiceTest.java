@@ -15,7 +15,6 @@ import com.example.cowmjucraft.domain.order.entity.OrderFulfillmentMethod;
 import com.example.cowmjucraft.domain.order.entity.OrderItem;
 import com.example.cowmjucraft.domain.order.entity.OrderItemOption;
 import com.example.cowmjucraft.domain.order.entity.OrderStatus;
-import com.example.cowmjucraft.domain.order.repository.OrderAuthRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderBuyerRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderCompletePageRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderFulfillmentRepository;
@@ -23,7 +22,6 @@ import com.example.cowmjucraft.domain.order.repository.OrderItemOptionRepository
 import com.example.cowmjucraft.domain.order.repository.OrderItemRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderViewTokenRepository;
-import com.example.cowmjucraft.global.security.CredentialMatcher;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -36,8 +34,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(MockitoExtension.class)
 class OrderDetailQueryServiceTest {
 
-    @Mock
-    private OrderAuthRepository orderAuthRepository;
     @Mock
     private OrderViewTokenRepository orderViewTokenRepository;
     @Mock
@@ -52,8 +48,6 @@ class OrderDetailQueryServiceTest {
     private OrderRepository orderRepository;
     @Mock
     private OrderViewTokenService orderViewTokenService;
-    @Mock
-    private CredentialMatcher credentialMatcher;
     @Mock
     private OrderCompletePageRepository orderCompletePageRepository;
 

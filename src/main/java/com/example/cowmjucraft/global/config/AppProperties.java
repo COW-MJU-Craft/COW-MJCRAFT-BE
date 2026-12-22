@@ -15,6 +15,12 @@ public class AppProperties {
     private String orderViewPath;
     private long orderViewTokenTtlMinutes;
 
+    /** 메일의 "주문 조회" 버튼이 여는 프런트엔드 조회 화면 경로. */
+    private String orderLookupPath = "/lookup";
+
+    /** "주문번호 찾기"에서 이메일 인증 후 주는 임시 토큰의 유효 시간(분). */
+    private long orderFindTokenTtlMinutes = 10;
+
     /**
      * 메일 링크에 조회 토큰을 싣는 방식.
      *
