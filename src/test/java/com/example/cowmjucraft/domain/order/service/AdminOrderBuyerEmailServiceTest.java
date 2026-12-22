@@ -47,6 +47,9 @@ class AdminOrderBuyerEmailServiceTest {
     private OrderViewTokenService orderViewTokenService;
 
     @Mock
+    private OrderLookupLinkBuilder orderLookupLinkBuilder;
+
+    @Mock
     private MailOutboxService mailOutboxService;
 
     private AdminOrderBuyerEmailService adminOrderBuyerEmailService;
@@ -58,6 +61,7 @@ class AdminOrderBuyerEmailServiceTest {
                 orderBuyerRepository,
                 customerAccountService,
                 orderViewTokenService,
+                orderLookupLinkBuilder,
                 mailOutboxService
         );
     }
@@ -72,9 +76,8 @@ class AdminOrderBuyerEmailServiceTest {
 
         given(orderRepository.findById(ORDER_ID)).willReturn(Optional.of(order));
         given(orderBuyerRepository.findById(ORDER_ID)).willReturn(Optional.of(buyer));
-        given(customerAccountService.upsertForOrder(eq(CORRECTED_EMAIL), any())).willReturn(correctedCustomer);
-        given(orderViewTokenService.rotateToken(eq(order), any())).willReturn("raw-token");
-        given(orderViewTokenService.buildOrderViewUrl("raw-token")).willReturn("https://example.com/view?token=raw-token");
+        given(customerAccountService.findForOrder(eq(CORRECTED_EMAIL), any())).willReturn(Optional.of(correctedCustomer));
+        given(orderLookupLinkBuilder.build(any())).willReturn("https://example.com/lookup#orderNo=test");
 
         // when
         adminOrderBuyerEmailService.correctBuyerEmail(ORDER_ID, "  YunJin@MJU.ac.KR  ");
@@ -82,14 +85,38 @@ class AdminOrderBuyerEmailServiceTest {
         // then — 주문 스냅샷·소속 고객·조회 링크 셋을 함께 맞춘다
         assertThat(buyer.getEmail()).isEqualTo(CORRECTED_EMAIL);
         assertThat(order.getCustomer()).isSameAs(correctedCustomer);
-        then(orderViewTokenService).should().rotateToken(eq(order), any());
+        // 잘못된 주소로 나간 토큰 링크는 폐기한다
+        then(orderViewTokenService).should().revokeTokens(eq(order), any());
         then(mailOutboxService).should().enqueueOrderViewLink(
                 eq(ORDER_ID),
                 eq(CORRECTED_EMAIL),
                 eq("김윤진"),
                 eq(order.getOrderNo()),
-                eq("https://example.com/view?token=raw-token"),
+                eq("https://example.com/lookup#orderNo=test"),
                 any()
+        );
+    }
+
+    @Test
+    void correctBuyerEmail_정정된이메일의고객행이없으면_고객연결을끊는다() {
+        // given — 정정된 이메일은 처음 쓰는 이메일 (이슈 #229: 고객 행을 만들지 않는다)
+        Order order = order(new Customer(WRONG_EMAIL));
+        OrderBuyer buyer = buyer();
+
+        given(orderRepository.findById(ORDER_ID)).willReturn(Optional.of(order));
+        given(orderBuyerRepository.findById(ORDER_ID)).willReturn(Optional.of(buyer));
+        given(customerAccountService.findForOrder(eq(CORRECTED_EMAIL), any())).willReturn(Optional.empty());
+        given(orderLookupLinkBuilder.build(any())).willReturn("https://example.com/lookup#orderNo=test");
+
+        // when
+        adminOrderBuyerEmailService.correctBuyerEmail(ORDER_ID, CORRECTED_EMAIL);
+
+        // then — 이메일은 정정되고, 잘못된 이메일의 고객에 주문이 남지 않는다
+        assertThat(buyer.getEmail()).isEqualTo(CORRECTED_EMAIL);
+        assertThat(order.getCustomer()).isNull();
+        then(mailOutboxService).should().enqueueOrderViewLink(
+                eq(ORDER_ID), eq(CORRECTED_EMAIL), eq("김윤진"), eq(order.getOrderNo()),
+                eq("https://example.com/lookup#orderNo=test"), any()
         );
     }
 

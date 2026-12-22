@@ -1,6 +1,10 @@
 package com.example.cowmjucraft.domain.order.controller.client;
 
 import com.example.cowmjucraft.domain.order.dto.request.OrderCreateRequestDto;
+import com.example.cowmjucraft.domain.order.dto.request.OrderFindEmailCodeRequestDto;
+import com.example.cowmjucraft.domain.order.dto.request.OrderFindVerifyRequestDto;
+import com.example.cowmjucraft.domain.order.dto.response.OrderFindVerifyResponseDto;
+import jakarta.servlet.http.HttpServletRequest;
 import com.example.cowmjucraft.domain.order.dto.request.OrderLookupRequestDto;
 import com.example.cowmjucraft.domain.order.dto.request.OrderQuoteRequestDto;
 import com.example.cowmjucraft.domain.order.dto.response.OrderCompletePageResponseDto;
@@ -163,17 +167,63 @@ public interface ClientOrderControllerDocs {
     ResponseEntity<ApiResult<OrderLookupIdAvailabilityResponseDto>> checkLookupIdAvailability(String lookupId);
 
     @Operation(
-            summary = "조회 아이디/비밀번호로 주문 상세 조회",
+            summary = "이름·주문번호·전화번호 뒷 4자리로 주문 상세 조회",
             description = """
-                    비회원 주문을 조회 아이디와 비밀번호로 조회합니다.
-                    - 조회 아이디 또는 비밀번호가 일치하지 않으면 401 Unauthorized를 반환합니다.
+                    비회원 주문을 주문자 이름, 주문번호, 전화번호 뒷 4자리로 조회합니다.
+                    - 셋 중 하나라도 맞지 않으면 사유를 구분하지 않고 404를 반환합니다.
+                    - 주문번호는 대소문자를 구분하지 않으며, 예전 형식(P10-12-...)도 조회됩니다.
+                    - 같은 IP에서 연속으로 틀리면 429를 반환합니다 (Retry-After 헤더 참고).
                     """
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "401", description = "조회 아이디 또는 비밀번호 불일치")
+            @ApiResponse(responseCode = "422", description = "입력 형식 오류 (예: phoneLast4가 숫자 4자리가 아님)"),
+            @ApiResponse(responseCode = "404", description = "일치하는 주문 없음"),
+            @ApiResponse(responseCode = "429", description = "조회 실패 횟수 초과")
     })
     ResponseEntity<ApiResult<OrderDetailResponseDto>> lookupOrder(OrderLookupRequestDto request);
+
+    @Operation(
+            summary = "주문번호 찾기 — 인증 코드 발송",
+            description = """
+                    주문번호를 모를 때 쓰는 흐름의 첫 단계입니다. 입력한 이메일로 6자리 코드를 보냅니다.
+                    - 그 이메일로 주문한 적이 있든 없든 항상 202를 반환합니다.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "202", description = "발송 요청 접수"),
+            @ApiResponse(responseCode = "429", description = "요청 횟수 초과")
+    })
+    ResponseEntity<ApiResult<Void>> sendOrderFindCode(OrderFindEmailCodeRequestDto request, HttpServletRequest httpRequest);
+
+    @Operation(
+            summary = "주문번호 찾기 — 인증 코드 확인",
+            description = """
+                    코드가 맞으면 그 이메일의 주문 목록과 임시 토큰을 돌려줍니다.
+                    - 주문이 없으면 orders가 빈 배열입니다.
+                    - 임시 토큰은 주문 상세를 열 때 X-Order-Find-Token 헤더에 넣습니다.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "확인 성공"),
+            @ApiResponse(responseCode = "401", description = "코드 불일치 또는 만료"),
+            @ApiResponse(responseCode = "429", description = "실패 횟수 초과")
+    })
+    ResponseEntity<ApiResult<OrderFindVerifyResponseDto>> verifyOrderFindCode(OrderFindVerifyRequestDto request);
+
+    @Operation(
+            summary = "주문번호 찾기 — 목록에서 고른 주문 상세 조회",
+            description = """
+                    X-Order-Find-Token 헤더의 임시 토큰으로 주문 상세를 조회합니다.
+                    - 토큰의 이메일로 주문한 것이 아니면 404를 반환합니다.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "401", description = "토큰 없음·만료"),
+            @ApiResponse(responseCode = "404", description = "일치하는 주문 없음")
+    })
+    ResponseEntity<ApiResult<OrderDetailResponseDto>> getOrderByFindToken(String findToken, String orderNo);
 
     @Operation(
             summary = "이메일 토큰으로 주문 상세 조회",

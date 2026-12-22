@@ -5,6 +5,7 @@ import com.example.cowmjucraft.domain.order.entity.OrderFulfillmentMethod;
 import com.example.cowmjucraft.domain.order.entity.OrderStatus;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,6 +16,26 @@ import org.springframework.data.repository.query.Param;
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByIdAndRepresentativeProjectId(Long orderId, Long projectId);
+
+    boolean existsByOrderNo(String orderNo);
+
+    /** 대소문자만 다른 후보들로 주문번호를 찾는다. */
+    List<Order> findAllByOrderNoIn(Collection<String> orderNos);
+
+    /** 입금 기한이 지난 입금 대기 주문. 기한이 {@code deadlineFrom} 이전인 주문은 제외한다. */
+    @Query("""
+            select o.id
+            from Order o
+            where o.status = :status
+              and o.depositDeadline < :now
+              and o.depositDeadline >= :deadlineFrom
+            order by o.id asc
+            """)
+    List<Long> findExpiredPendingDepositIds(
+            @Param("status") OrderStatus status,
+            @Param("now") LocalDateTime now,
+            @Param("deadlineFrom") LocalDateTime deadlineFrom
+    );
     /** 고객의 주문 목록. 최신 주문이 먼저 온다. */
     List<Order> findAllByCustomerIdOrderByCreatedAtDescIdDesc(Long customerId);
 

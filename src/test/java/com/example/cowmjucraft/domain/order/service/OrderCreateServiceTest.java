@@ -84,6 +84,9 @@ class OrderCreateServiceTest {
 
     @Mock
     private CustomerAccountService customerAccountService;
+
+    @Mock
+    private OrderLookupLinkBuilder orderLookupLinkBuilder;
     @Mock
     private ProjectRepository projectRepository;
 
@@ -114,7 +117,9 @@ class OrderCreateServiceTest {
                 new PasswordPolicy(),
                 projectRepository,
                 orderPricingService,
-                customerAccountService
+                customerAccountService,
+                new OrderNoGenerator(),
+                orderLookupLinkBuilder
         );
     }
 
@@ -130,13 +135,13 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         var response = orderCreateService.createOrder(request(60));
 
         assertThat(response.representativeProjectId()).isEqualTo(10L);
         assertThat(response.projectOrderNo()).isEqualTo(1L);
-        assertThat(response.orderNo()).matches("P10-1-\\d{8}-\\d{6}");
+        assertThat(response.orderNo()).matches("\\d{8}[a-z2-9]{6}");
         verify(orderItemRepository).saveAll(any());
         verify(mailOutboxService).enqueueOrderViewLink(
                 any(), any(), any(), any(), any(), any());
@@ -154,7 +159,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         orderCreateService.createOrder(request(61));
 
@@ -186,7 +191,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(deliveryRequest(1));
@@ -208,7 +213,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(request(1));
@@ -250,8 +255,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token"))
-                .thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(multiProjectRequest);
@@ -259,7 +263,7 @@ class OrderCreateServiceTest {
         // then
         assertThat(response.representativeProjectId()).isEqualTo(20L);
         assertThat(response.projectOrderNo()).isEqualTo(1L);
-        assertThat(response.orderNo()).matches("P20-1-\\d{8}-\\d{6}");
+        assertThat(response.orderNo()).matches("\\d{8}[a-z2-9]{6}");
         assertThat(secondProject.getLastOrderNo()).isZero();
     }
 
@@ -281,7 +285,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         orderCreateService.createOrder(requestWithOption(2, 200L));
@@ -378,19 +382,19 @@ class OrderCreateServiceTest {
     }
 
     @Test
-    void createOrder_조회아이디없이도_주문이생성되고고객이연결된다() {
+    void createOrder_조회아이디없이도_주문이생성되고기존고객이연결된다() {
         // given — 프론트 전환 후의 요청 형태
         ProjectItem item = groupbuyItem(1L, 100, 40);
         Customer customer = new Customer("hong@example.com");
         when(projectItemRepository.findAllById(Set.of(1L))).thenReturn(List.of(item));
-        when(customerAccountService.upsertForOrder(eq("hong@example.com"), any())).thenReturn(customer);
+        when(customerAccountService.findForOrder(eq("hong@example.com"), any())).thenReturn(Optional.of(customer));
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
             Order order = invocation.getArgument(0);
             ReflectionTestUtils.setField(order, "id", 10L);
             return order;
         });
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(requestWithoutLookup(1));
@@ -406,6 +410,30 @@ class OrderCreateServiceTest {
     }
 
     @Test
+    void createOrder_고객행없는이메일_고객없이주문이생성된다() {
+        // given — 처음 쓰는 이메일 (이슈 #229: 고객 행을 만들지 않는다)
+        ProjectItem item = groupbuyItem(1L, 100, 40);
+        when(projectItemRepository.findAllById(Set.of(1L))).thenReturn(List.of(item));
+        when(customerAccountService.findForOrder(eq("hong@example.com"), any())).thenReturn(Optional.empty());
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
+            Order order = invocation.getArgument(0);
+            ReflectionTestUtils.setField(order, "id", 10L);
+            return order;
+        });
+        when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
+
+        // when
+        var response = orderCreateService.createOrder(requestWithoutLookup(1));
+
+        // then
+        assertThat(response.orderId()).isEqualTo(10L);
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(captor.capture());
+        assertThat(captor.getValue().getCustomer()).isNull();
+    }
+
+    @Test
     void createOrder_조회아이디를보내면_기존대로order_auth를저장한다() {
         // given — 프론트 전환 전의 요청 형태(호환 유지)
         ProjectItem item = groupbuyItem(1L, 100, 40);
@@ -418,7 +446,7 @@ class OrderCreateServiceTest {
         });
         when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
         when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
-        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         var response = orderCreateService.createOrder(request(1));

@@ -33,7 +33,7 @@ class AdminOrderRefundServiceTest {
     @Mock
     private OrderBuyerRepository orderBuyerRepository;
     @Mock
-    private OrderViewTokenService orderViewTokenService;
+    private OrderLookupLinkBuilder orderLookupLinkBuilder;
     @Mock
     private MailOutboxService mailOutboxService;
 
@@ -44,7 +44,7 @@ class AdminOrderRefundServiceTest {
         adminOrderRefundService = new AdminOrderRefundService(
                 orderRepository,
                 orderBuyerRepository,
-                orderViewTokenService,
+                orderLookupLinkBuilder,
                 mailOutboxService
         );
     }
@@ -55,9 +55,7 @@ class AdminOrderRefundServiceTest {
         Order order = order();
         when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
         when(orderBuyerRepository.findById(10L)).thenReturn(Optional.of(buyer(order)));
-        when(orderViewTokenService.rotateToken(eq(order), any())).thenReturn("token");
-        when(orderViewTokenService.buildOrderViewUrl("token"))
-                .thenReturn("https://example.com/orders/view?token=token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
 
         // when
         adminOrderRefundService.confirmRefund(10L);
@@ -70,7 +68,7 @@ class AdminOrderRefundServiceTest {
                 eq("buyer@example.com"),
                 eq("홍길동"),
                 eq("ORD-001"),
-                eq("https://example.com/orders/view?token=token"),
+                eq("https://example.com/lookup#orderNo=test"),
                 isNull(),
                 any()
         );

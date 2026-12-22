@@ -26,7 +26,7 @@ public class AdminOrderQueryService {
     private final OrderBuyerRepository orderBuyerRepository;
     private final AdminOrderListAssembler adminOrderListAssembler;
     private final OrderDetailQueryService orderDetailQueryService;
-    private final OrderViewTokenService orderViewTokenService;
+    private final OrderLookupLinkBuilder orderLookupLinkBuilder;
     private final MailOutboxService mailOutboxService;
 
     @Transactional(readOnly = true)
@@ -59,14 +59,13 @@ public class AdminOrderQueryService {
             OrderStatusTransitionPolicy.validate(order.getStatus(), OrderStatus.CANCELED);
             order.cancelPendingDeposit(now, normalizedReason);
 
-            String rawToken = orderViewTokenService.rotateToken(order, now);
             mailOutboxService.enqueueStatusMail(
                     MailOutboxEventType.CANCELED,
                     order.getId(),
                     buyer.getEmail(),
                     buyer.getName(),
                     order.getOrderNo(),
-                    orderViewTokenService.buildOrderViewUrl(rawToken),
+                    orderLookupLinkBuilder.build(order.getOrderNo()),
                     normalizedReason,
                     now
             );
@@ -74,14 +73,13 @@ public class AdminOrderQueryService {
             OrderStatusTransitionPolicy.validate(order.getStatus(), OrderStatus.REFUND_REQUESTED);
             order.requestRefund(now, normalizedReason);
 
-            String rawToken = orderViewTokenService.rotateToken(order, now);
             mailOutboxService.enqueueStatusMail(
                     MailOutboxEventType.REFUND_REQUESTED,
                     order.getId(),
                     buyer.getEmail(),
                     buyer.getName(),
                     order.getOrderNo(),
-                    orderViewTokenService.buildOrderViewUrl(rawToken),
+                    orderLookupLinkBuilder.build(order.getOrderNo()),
                     normalizedReason,
                     now
             );
