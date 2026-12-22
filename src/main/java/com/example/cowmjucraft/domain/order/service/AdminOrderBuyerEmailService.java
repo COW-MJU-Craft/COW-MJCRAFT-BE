@@ -46,7 +46,8 @@ public class AdminOrderBuyerEmailService {
 
         buyer.correctEmail(email);
 
-        Customer customer = customerAccountService.upsertForOrder(email, now);
+        // 정정된 이메일의 고객 행이 있으면 옮기고, 없으면 연결을 끊는다 (새로 만들지 않는다).
+        Customer customer = customerAccountService.findForOrder(email, now).orElse(null);
         order.reassignCustomer(customer);
 
         // 잘못된 주소로 나간 링크는 폐기하고 새 링크를 정정된 주소로 다시 보낸다.

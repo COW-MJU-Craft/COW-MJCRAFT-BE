@@ -23,7 +23,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  *
  * <p>기존 마이그레이션 테스트는 빈 DB에 전체를 적용하므로 backfill이 아무 일도 하지
  * 않는다. 그래서 이 테스트는 <b>V10까지만 적용 → 데이터 삽입 → V11 적용</b> 순으로
- * Flyway를 두 번 나눠 실행한다.
+ * Flyway를 두 번 나눠 실행한다. V16(이슈 #229)이 {@code customer_id}를 다시 NULL 허용으로
+ * 바꾸므로 V11까지만 적용해 backfill 직후 상태를 본다.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class CustomerBackfillMigrationTest {
@@ -44,7 +45,8 @@ class CustomerBackfillMigrationTest {
 
         migrateTo(dataSource, "10");
         seedLegacyOrders();
-        migrateTo(dataSource, "latest");
+        // V11 직후 상태를 검증한다 — 이후 V16이 customer_id를 다시 NULL 허용으로 바꾼다.
+        migrateTo(dataSource, "11");
     }
 
     private static void migrateTo(DataSource dataSource, String target) {

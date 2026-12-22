@@ -40,11 +40,13 @@ public class Order extends BaseTimeEntity {
     private String orderNo;
 
     /**
-     * 주문한 사람. 이메일로 식별되며 주문 생성 시 upsert된다.
-     * 비회원 주문이라도 이메일은 반드시 받으므로 항상 채워진다.
+     * 주문자 이메일과 같은 고객 행. <b>없을 수 있다</b>.
+     *
+     * <p>새 고객 행은 더 이상 만들지 않으므로, 이미 고객 행이 있는 이메일의 주문만 연결된다.
+     * 주문자 정보의 원본은 {@code order_buyer}다.
      */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id", nullable = false)
+    @JoinColumn(name = "customer_id")
     private Customer customer;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -145,7 +147,7 @@ public class Order extends BaseTimeEntity {
         this.cancelRiskAgreedAt = cancelRiskAgreedAt;
     }
 
-    /** 관리자가 주문자 이메일을 정정하면 소속 고객도 함께 옮긴다. */
+    /** 관리자가 주문자 이메일을 정정하면 소속 고객도 함께 옮긴다. 정정된 이메일의 고객 행이 없으면 null. */
     public void reassignCustomer(Customer customer) {
         this.customer = customer;
     }

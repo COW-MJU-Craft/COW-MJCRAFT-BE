@@ -378,12 +378,12 @@ class OrderCreateServiceTest {
     }
 
     @Test
-    void createOrder_조회아이디없이도_주문이생성되고고객이연결된다() {
+    void createOrder_조회아이디없이도_주문이생성되고기존고객이연결된다() {
         // given — 프론트 전환 후의 요청 형태
         ProjectItem item = groupbuyItem(1L, 100, 40);
         Customer customer = new Customer("hong@example.com");
         when(projectItemRepository.findAllById(Set.of(1L))).thenReturn(List.of(item));
-        when(customerAccountService.upsertForOrder(eq("hong@example.com"), any())).thenReturn(customer);
+        when(customerAccountService.findForOrder(eq("hong@example.com"), any())).thenReturn(Optional.of(customer));
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
             Order order = invocation.getArgument(0);
             ReflectionTestUtils.setField(order, "id", 10L);
@@ -403,6 +403,30 @@ class OrderCreateServiceTest {
         ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
         verify(orderRepository).save(captor.capture());
         assertThat(captor.getValue().getCustomer()).isSameAs(customer);
+    }
+
+    @Test
+    void createOrder_고객행없는이메일_고객없이주문이생성된다() {
+        // given — 처음 쓰는 이메일 (이슈 #229: 고객 행을 만들지 않는다)
+        ProjectItem item = groupbuyItem(1L, 100, 40);
+        when(projectItemRepository.findAllById(Set.of(1L))).thenReturn(List.of(item));
+        when(customerAccountService.findForOrder(eq("hong@example.com"), any())).thenReturn(Optional.empty());
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
+            Order order = invocation.getArgument(0);
+            ReflectionTestUtils.setField(order, "id", 10L);
+            return order;
+        });
+        when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
+        when(orderViewTokenService.buildOrderViewUrl("raw-token")).thenReturn("https://example.com/orders/view?token=raw-token");
+
+        // when
+        var response = orderCreateService.createOrder(requestWithoutLookup(1));
+
+        // then
+        assertThat(response.orderId()).isEqualTo(10L);
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(captor.capture());
+        assertThat(captor.getValue().getCustomer()).isNull();
     }
 
     @Test
