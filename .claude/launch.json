@@ -1,0 +1,22 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fe-dev-api",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_API_BASE_URL=https://api-dev.mju-craft.shop/api",
+        "npm",
+        "--prefix",
+        "/Users/yunjin/project/mjucraft/fe",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
+    }
+  ]
+}
