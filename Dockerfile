@@ -5,10 +5,19 @@ WORKDIR /app
 COPY gradlew .
 COPY gradle gradle
 COPY build.gradle settings.gradle ./
-COPY src src
-
 RUN chmod +x gradlew
-RUN ./gradlew clean bootJar -x test
+
+# 의존성만 먼저 받아 별도 레이어로 둔다. build.gradle이 그대로면 이 레이어가 캐시에서 재사용돼
+# 소스만 바뀐 빌드는 Maven Central에 다시 접속하지 않는다 (요청 제한 429로 빌드가 깨지는 것을 줄인다).
+# 임시 클래스 하나로 bootJar를 돌려야 컴파일·어노테이션 프로세서·런타임 jar가 모두 내려받아진다.
+RUN mkdir -p src/main/java \
+    && echo 'public class DependencyWarmup { public static void main(String[] args) {} }' > src/main/java/DependencyWarmup.java \
+    && ./gradlew --no-daemon bootJar -x test \
+    && rm -rf src build
+
+COPY src src
+# --offline: 위 레이어에 받아 둔 의존성만 쓴다. 빠진 것이 있으면 여기서 바로 실패해 드러난다.
+RUN ./gradlew --no-daemon --offline bootJar -x test
 
 # ---------- run stage ----------
 FROM eclipse-temurin:21-jre
