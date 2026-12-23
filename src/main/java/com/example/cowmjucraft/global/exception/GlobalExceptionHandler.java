@@ -18,6 +18,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -88,6 +89,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResult<?>> handleMethodNotSupported(HttpRequestMethodNotSupportedException exception) {
         log.warn("지원하지 않는 HTTP 메서드: {}", exception.getMessage(), exception);
         return json(CommonErrorType.METHOD_NOT_ALLOWED, CommonErrorType.METHOD_NOT_ALLOWED.getMessage());
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiResult<?>> handleMultipart(MultipartException exception) {
+        // 업로드 용량 초과(MaxUploadSizeExceededException)도 여기로 온다.
+        log.warn("파일 업로드 요청을 처리할 수 없음: {}", exception.getMessage());
+        return json(CommonErrorType.INVALID_REQUEST, "파일을 업로드할 수 없습니다. 파일 형식과 용량(1MB 이하)을 확인해 주세요.");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

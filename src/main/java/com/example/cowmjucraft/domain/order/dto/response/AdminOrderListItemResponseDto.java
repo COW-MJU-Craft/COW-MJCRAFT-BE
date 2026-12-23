@@ -43,6 +43,12 @@ public record AdminOrderListItemResponseDto(
         LocalDateTime createdAt,
 
         @Schema(description = "입금 기한", example = "2026-02-08T23:59:59")
-        LocalDateTime depositDeadline
+        LocalDateTime depositDeadline,
+
+        @Schema(description = "주문 상품 요약(상품명, 선택 옵션, 수량)", example = "후드티(블랙/L) x2, 스티커 x1")
+        String itemSummary,
+
+        @Schema(description = "운송장 정보(등록 전이면 null)", example = "CJ대한통운 1234-5678-9012", nullable = true)
+        String trackingInformation
 ) {
 }
