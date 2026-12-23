@@ -31,6 +31,12 @@ RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
 COPY --from=builder /app/build/libs/*.jar app.jar
 
+# 앱을 root가 아닌 전용 계정으로 실행한다. 앱이 뚫려도 컨테이너 안에서 할 수 있는 일이
+# 이 계정 권한으로 제한된다. 8080은 root가 필요 없는 포트이고, 앱이 쓰는 임시 파일
+# (업로드·엑셀)은 누구나 쓸 수 있는 /tmp에 만들어진다.
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+USER app
+
 # 이 이미지가 어느 커밋으로 빌드됐는지 /actuator/info로 드러낸다 — 배포 smoke check가
 # "새 버전이 실제로 떴는지"를 이 값으로 확인한다. 커밋마다 값이 달라 그 아래 레이어가
 # 매번 새로 만들어지므로, 캐시를 살리려고 맨 끝에 둔다.
