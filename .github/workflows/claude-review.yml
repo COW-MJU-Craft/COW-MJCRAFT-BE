@@ -13,6 +13,7 @@ permissions:
 jobs:
   check-label:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: github.event.label.name == 'ai-review'
     outputs:
       should-run: ${{ steps.size-check.outputs.should-run }}
@@ -36,6 +37,7 @@ jobs:
 
   ai-review:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: check-label
     if: needs.check-label.outputs.should-run == 'true'
     steps:
@@ -136,6 +138,7 @@ jobs:
 
   skip-notice:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: check-label
     if: needs.check-label.outputs.should-run == 'false'
     steps:

@@ -20,6 +20,7 @@ jobs:
     # CI가 성공한 경우에만 배포
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     env:
       IMAGE: ghcr.io/cow-mju-craft/cowmjucraft
