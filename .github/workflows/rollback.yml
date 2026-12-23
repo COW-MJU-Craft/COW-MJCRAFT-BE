@@ -79,25 +79,18 @@ jobs:
           curl -sS --fail-with-body -X POST "${{ secrets.COOLIFY_WEBHOOK_URL }}" \
             -H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}"
 
+      - uses: actions/checkout@v4
+
       - name: 롤백 확인 (smoke check)
+        # deploy.yml과 같은 검증 (scripts/smoke-check.sh). 되돌아간 이미지의 sha까지 확인한다.
+        # sha를 내보내기 전에 빌드된 옛 이미지는 /actuator/info가 없으므로 그 경우만 JSON 응답으로 통과시킨다.
+        env:
+          BASE_URL: ${{ vars.PROD_BASE_URL || 'https://api.mju-craft.shop' }}
+          EXPECTED_SHA: ${{ inputs.sha }}
+          ALLOW_MISSING_SHA: "1"
         run: |
-          BASE_URL="${{ vars.PROD_BASE_URL || 'https://api.mju-craft.shop' }}"
-          echo "smoke target: ${BASE_URL}/api/projects"
-          # deploy.yml과 동일한 검증. HTTP 200만 보면 안 된다 —
-          # 프런트 도메인은 SPA fallback이 모든 경로에 200 HTML을 반환한다.
-          ok=""
-          for i in $(seq 1 20); do
-            sleep 15
-            body=$(curl -s --max-time 10 "${BASE_URL}/api/projects" || echo "")
-            if echo "$body" | grep -q '"resultType":"SUCCESS"'; then
-              echo "attempt ${i}/20: JSON OK"
-              ok=1
-              break
-            fi
-            echo "attempt ${i}/20: 아직 JSON 응답 아님"
-          done
-          if [ -z "$ok" ]; then
-            echo "::error::롤백 후에도 운영 API가 5분 내 정상 JSON을 반환하지 않는다. docs/rollback.md의 '롤백이 실패하면' 절 참조."
+          if ! bash scripts/smoke-check.sh "$BASE_URL" "$EXPECTED_SHA"; then
+            echo "::error::롤백 후에도 운영이 정상 확인되지 않는다. docs/rollback.md의 '롤백이 실패하면' 절 참조."
             exit 1
           fi
-          echo "롤백 완료 — 운영이 ${{ inputs.sha }} 이미지로 정상 응답 중"
+          echo "롤백 완료 — 운영이 ${EXPECTED_SHA} 이미지로 정상 응답 중"

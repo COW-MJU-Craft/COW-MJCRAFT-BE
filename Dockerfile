@@ -31,6 +31,12 @@ RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
 COPY --from=builder /app/build/libs/*.jar app.jar
 
+# 이 이미지가 어느 커밋으로 빌드됐는지 /actuator/info로 드러낸다 — 배포 smoke check가
+# "새 버전이 실제로 떴는지"를 이 값으로 확인한다. 커밋마다 값이 달라 그 아래 레이어가
+# 매번 새로 만들어지므로, 캐시를 살리려고 맨 끝에 둔다.
+ARG BUILD_SHA=unknown
+ENV BUILD_SHA=${BUILD_SHA}
+
 EXPOSE 8080
 
 # 컨테이너 자체 헬스체크 — Coolify가 기동 실패를 감지할 수 있게 함

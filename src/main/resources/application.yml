@@ -46,10 +46,19 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info
   endpoint:
     health:
       show-details: never
+  # /actuator/info에는 아래 info.* 값만 나간다 (java·os·process 등 다른 항목은 기본 꺼짐).
+  info:
+    env:
+      enabled: true
+
+# 배포 smoke check가 "방금 배포한 커밋이 떴는지" 확인하는 값. 이미지 빌드 때 Dockerfile의
+# BUILD_SHA로 들어온다. 로컬 실행처럼 값이 없으면 unknown.
+info:
+  sha: ${BUILD_SHA:unknown}
 
 # GA4 유입 분석 연동. 비어 있으면 분석 API만 503으로 응답하고 서버는 정상 기동한다.
 analytics:
