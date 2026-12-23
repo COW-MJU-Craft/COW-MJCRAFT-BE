@@ -1,0 +1,92 @@
+name: Image Security Scan
+
+# 배포 이미지에 들어가는 OS 패키지·JAR의 알려진 취약점(CVE)을 확인하고 SBOM을 남긴다.
+# 이미지 내용이 바뀌는 파일이 바뀔 때와 주 1회만 돈다.
+on:
+  pull_request:
+    branches: ["main", "develop"]
+    paths:
+      - "Dockerfile"
+      - "build.gradle"
+      - ".github/workflows/image-scan.yml"
+  push:
+    branches: ["main", "develop"]
+    paths:
+      - "Dockerfile"
+      - "build.gradle"
+      - ".github/workflows/image-scan.yml"
+  schedule:
+    # 매주 월요일 04:00 UTC — 코드 변경이 없어도 베이스 이미지(eclipse-temurin)와
+    # 의존성에 새로 등록되는 CVE를 정기적으로 감지한다. schedule은 기본 브랜치(main)에서만 돈다.
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: image-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: 이미지 빌드 (스캔 전용, push 없음)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: cowmjucraft:scan
+          # 캐시는 읽기만 한다. 쓰기는 배포 워크플로우가 맡는다 — 여기서도 쓰면 저장소 캐시
+          # 한도(10GB)를 나눠 써서 배포 빌드 캐시가 밀려날 수 있다.
+          cache-from: type=gha
+
+      # Trivy(aquasecurity/trivy-action) 대신 Grype/Syft(Anchore)를 쓴다 — 프런트 레포와 같은 이유.
+      # trivy-action은 2026년에 공급망 공격으로 태그가 악성 커밋으로 재지정된 이력이 있다.
+      # 태그는 재지정될 수 있으므로 서명 검증된 release 커밋 SHA로 고정한다.
+      #
+      # 1단계: 관찰 전용. HIGH 이상이 나와도 빌드를 막지 않고 Security 탭에 결과만 올린다.
+      # 현황을 먼저 파악한 뒤, 별도 PR에서 막을지(fail-build: true) 정한다.
+      - name: Grype 취약점 스캔 (SARIF)
+        # anchore/scan-action v7.4.3 (서명 검증된 release 커밋)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6
+        continue-on-error: true
+        with:
+          image: cowmjucraft:scan
+          output-format: sarif
+          output-file: grype-results.sarif
+          severity-cutoff: high
+          fail-build: false
+          # 고칠 방법(패치 버전)이 있는 것만 본다.
+          only-fixed: true
+
+      - name: Grype 결과를 GitHub Security 탭에 업로드
+        if: always() && hashFiles('grype-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: grype-results.sarif
+          category: grype-image
+
+      - name: SBOM 생성 (SPDX, Syft)
+        # anchore/sbom-action v0.24.4 (서명 검증된 release 커밋)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          image: cowmjucraft:scan
+          format: spdx-json
+          output-file: sbom.spdx.json
+          # release에 자동 첨부하지 않는다 (contents: read 권한만 준다).
+          upload-release-assets: false
+
+      - name: SBOM 아티팩트 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ github.sha }}
+          path: sbom.spdx.json
+          retention-days: 90
