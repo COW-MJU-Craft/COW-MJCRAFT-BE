@@ -1,0 +1,53 @@
+name: CodeQL
+
+# 정적 분석으로 SQL 인젝션·경로 조작 같은 취약 패턴을 찾아 Security 탭에 올린다.
+# CI와 분리된 워크플로우라 CI 소요 시간과 배포 트리거(workflow_run: CI)에는 영향이 없다.
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main", "develop"]
+  schedule:
+    # 매주 월요일 04:00 UTC(한국시간 13:00) — push/PR 없이도 CodeQL 쿼리 업데이트로
+    # 새로 잡히는 패턴을 정기적으로 확인한다. schedule은 기본 브랜치(main)에서만 돈다.
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: CodeQL 초기화
+        uses: github/codeql-action/init@v4
+        with:
+          languages: java-kotlin
+          # 실제 컴파일을 따라가며 분석한다. 빌드 없이 소스만 읽는 방식(none)은 Lombok이
+          # 만들어 내는 코드를 보지 못해 정확도가 떨어진다.
+          build-mode: manual
+
+      - name: 컴파일 (CodeQL이 추적)
+        # 데몬을 쓰면 CodeQL이 컴파일 과정을 추적하지 못한다.
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon compileJava
+
+      - name: CodeQL 분석 (Security 탭에 결과 업로드)
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:java-kotlin"

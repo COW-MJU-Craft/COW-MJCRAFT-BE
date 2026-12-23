@@ -14,6 +14,11 @@ spring:
           time_zone: Asia/Seoul
   transaction:
     default-timeout: ${DB_TRANSACTION_TIMEOUT:30s}
+  servlet:
+    multipart:
+      # 운송장 엑셀 업로드용. 파일은 S3 presign으로 올리므로 서버가 직접 받는 업로드는 이것뿐이다.
+      max-file-size: 1MB
+      max-request-size: 2MB
   mail:
     properties:
       mail:
@@ -41,10 +46,19 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info
   endpoint:
     health:
       show-details: never
+  # /actuator/info에는 아래 info.* 값만 나간다 (java·os·process 등 다른 항목은 기본 꺼짐).
+  info:
+    env:
+      enabled: true
+
+# 배포 smoke check가 "방금 배포한 커밋이 떴는지" 확인하는 값. 이미지 빌드 때 Dockerfile의
+# BUILD_SHA로 들어온다. 로컬 실행처럼 값이 없으면 unknown.
+info:
+  sha: ${BUILD_SHA:unknown}
 
 # GA4 유입 분석 연동. 비어 있으면 분석 API만 503으로 응답하고 서버는 정상 기동한다.
 analytics:

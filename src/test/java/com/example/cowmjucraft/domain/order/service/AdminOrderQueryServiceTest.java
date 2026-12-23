@@ -10,6 +10,8 @@ import com.example.cowmjucraft.domain.order.entity.OrderFulfillmentMethod;
 import com.example.cowmjucraft.domain.order.entity.OrderStatus;
 import com.example.cowmjucraft.domain.order.repository.OrderBuyerRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderFulfillmentRepository;
+import com.example.cowmjucraft.domain.order.repository.OrderItemOptionRepository;
+import com.example.cowmjucraft.domain.order.repository.OrderItemRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -25,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static com.example.cowmjucraft.domain.order.OrderTestFixtures.project;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,7 +54,12 @@ class AdminOrderQueryServiceTest {
         adminOrderQueryService = new AdminOrderQueryService(
                 orderRepository,
                 orderBuyerRepository,
-                new AdminOrderListAssembler(orderBuyerRepository, orderFulfillmentRepository),
+                new AdminOrderListAssembler(
+                        orderBuyerRepository,
+                        orderFulfillmentRepository,
+                        mock(OrderItemRepository.class),
+                        mock(OrderItemOptionRepository.class)
+                ),
                 orderDetailQueryService,
                 orderLookupLinkBuilder,
                 mailOutboxService

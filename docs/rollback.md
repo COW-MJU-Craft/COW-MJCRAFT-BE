@@ -66,7 +66,7 @@ GitHub → Actions → **Rollback (production)** → Run workflow
 3. 롤백 직전 `:latest` 다이제스트를 실행 요약에 기록 (되돌리기 필요 시 근거)
 4. **레지스트리 안에서 `:latest`를 대상 SHA로 재태깅** — 이미지를 내려받지 않아 몇 초면 끝난다
 5. Coolify 웹훅 호출
-6. deploy와 동일한 smoke check — 실제 JSON 응답을 20회까지 재시도하며 확인
+6. deploy와 동일한 smoke check (`scripts/smoke-check.sh`) — 실제 JSON 응답과 `/actuator/info`의 `sha`가 대상 SHA와 같은지를 20회까지 재시도하며 확인. `sha`를 내보내기 전에 빌드된 옛 이미지로 되돌릴 때는 JSON 응답만 확인한다
 
 `deploy.yml`과 같은 concurrency 그룹(`deploy-main`)을 쓴다. **롤백 중에는 main에 push하지 않는다** — 새 배포가 큐에 들어가면 방금 되돌린 것이 다시 덮인다.
 

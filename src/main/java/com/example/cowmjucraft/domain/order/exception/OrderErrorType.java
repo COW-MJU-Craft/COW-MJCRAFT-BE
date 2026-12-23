@@ -50,6 +50,9 @@ public enum OrderErrorType implements ErrorCode {
     ORDER_AMOUNT_OVERFLOW(400, "주문 금액 계산 중 오류가 발생했습니다."),
     LOOKUP_FIELD_REQUIRED(400, "필수 조회 필드가 누락되었습니다."),
     INVALID_EXPORT_DATE_RANGE(400, "다운로드 날짜 범위가 올바르지 않습니다."),
+    TRACKING_FILE_INVALID(400, "운송장 파일을 읽을 수 없습니다. XLSX 파일인지 확인해 주세요."),
+    TRACKING_FILE_HEADER_MISSING(400, "첫 줄에 '주문번호'와 '운송장' 칸이 있어야 합니다."),
+    TRACKING_FILE_TOO_MANY_ROWS(400, "운송장 파일은 한 번에 5000행까지 올릴 수 있습니다."),
 
     TOKEN_HASH_FAILED(500, "토큰 처리 중 오류가 발생했습니다."),
     EXPORT_FILE_CREATE_FAILED(500, "주문 다운로드 파일 생성에 실패했습니다."),
