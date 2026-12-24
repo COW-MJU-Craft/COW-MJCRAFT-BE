@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 입금 기한이 지난 입금 대기 주문의 자동 취소.
  *
  * <p>주문은 지우지 않는다. {@code CANCELED} 상태와 취소 시각·사유({@link #AUTO_CANCEL_REASON})가
- * 남아 관리자 화면에서 그대로 보인다. 재고는 입금 확인 때 차감하므로 되돌릴 것이 없다.
+ * 남아 관리자 화면에서 그대로 보인다. 주문 생성 때 줄인 재고는 취소하면서 되돌린다.
  */
 @Service
 @RequiredArgsConstructor
@@ -28,6 +28,7 @@ public class OrderAutoCancelService {
     private final OrderBuyerRepository orderBuyerRepository;
     private final MailOutboxService mailOutboxService;
     private final OrderLookupLinkBuilder orderLookupLinkBuilder;
+    private final OrderStockService orderStockService;
 
     /**
      * 취소 대상 주문 ID.
@@ -58,6 +59,10 @@ public class OrderAutoCancelService {
         }
 
         OrderStatusTransitionPolicy.validate(order.getStatus(), OrderStatus.CANCELED);
+        // 재고 차감이 입금 확인 시점이던 때 만들어진 주문은 줄인 재고가 없으므로 되돌리지 않는다.
+        if (order.getStockDeductedAt() != null) {
+            orderStockService.restoreOnCanceled(orderId);
+        }
         order.cancelPendingDeposit(now, AUTO_CANCEL_REASON);
 
         OrderBuyer buyer = orderBuyerRepository.findById(orderId).orElse(null);

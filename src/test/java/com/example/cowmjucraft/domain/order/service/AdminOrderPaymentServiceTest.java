@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -50,6 +49,8 @@ class AdminOrderPaymentServiceTest {
     @Mock
     private MailOutboxService mailOutboxService;
 
+    private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 12, 1, 10, 0);
+
     private AdminOrderPaymentService adminOrderPaymentService;
 
     @BeforeEach
@@ -65,8 +66,9 @@ class AdminOrderPaymentServiceTest {
 
     @Test
     void confirmPaid_입금대기주문_주문을잠근뒤수량을반영하고PAID로바꾼다() {
-        // given
+        // given — 주문 생성 때 재고를 이미 줄인 주문
         Order order = order();
+        order.updateStockDeductedAt(CREATED_AT);
         when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
         when(orderBuyerRepository.findById(10L)).thenReturn(Optional.of(buyer(order)));
         when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
@@ -77,12 +79,30 @@ class AdminOrderPaymentServiceTest {
         // then — 락 순서: 주문 → 상품·옵션값
         InOrder inOrder = inOrder(orderRepository, orderStockService);
         inOrder.verify(orderRepository).findByIdForUpdate(10L);
-        inOrder.verify(orderStockService).deductOnPaymentConfirmed(10L);
+        inOrder.verify(orderStockService).applyOnPaymentConfirmed(10L, true);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(order.getPaidAt()).isNotNull();
-        assertThat(order.getStockDeductedAt()).isNotNull();
+        // 재고 차감 시각은 주문 생성 때의 값이 그대로 남는다
+        assertThat(order.getStockDeductedAt()).isEqualTo(CREATED_AT);
         verify(mailOutboxService).enqueueStatusMail(
                 eq(MailOutboxEventType.PAID_CONFIRMED), eq(10L), any(), any(), any(), any(), isNull(), any());
+    }
+
+    @Test
+    void confirmPaid_차감전에만들어진주문_입금확인때재고를줄이고차감시각을남긴다() {
+        // given — 재고 차감이 입금 확인 시점이던 때 만들어져 stockDeductedAt이 비어 있다
+        Order order = order();
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
+        when(orderBuyerRepository.findById(10L)).thenReturn(Optional.of(buyer(order)));
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
+
+        // when
+        adminOrderPaymentService.confirmPaid(10L);
+
+        // then
+        verify(orderStockService).applyOnPaymentConfirmed(10L, false);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(order.getStockDeductedAt()).isEqualTo(order.getPaidAt());
     }
 
     @Test
@@ -91,7 +111,7 @@ class AdminOrderPaymentServiceTest {
         Order order = order();
         when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
         doThrow(new OrderException(OrderErrorType.INSUFFICIENT_STOCK))
-                .when(orderStockService).deductOnPaymentConfirmed(10L);
+                .when(orderStockService).applyOnPaymentConfirmed(10L, false);
 
         // when & then
         assertThatThrownBy(() -> adminOrderPaymentService.confirmPaid(10L))
@@ -114,7 +134,7 @@ class AdminOrderPaymentServiceTest {
                 .isInstanceOf(OrderException.class)
                 .extracting(exception -> ((OrderException) exception).getErrorCode())
                 .isEqualTo(OrderErrorType.INVALID_STATUS_TRANSITION);
-        verify(orderStockService, never()).deductOnPaymentConfirmed(any());
+        verifyNoInteractions(orderStockService);
     }
 
     @Test

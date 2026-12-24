@@ -23,8 +23,11 @@ import com.example.cowmjucraft.domain.project.entity.ProjectCategory;
 import com.example.cowmjucraft.domain.project.entity.ProjectStatus;
 import com.example.cowmjucraft.domain.project.repository.ProjectRepository;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -40,6 +43,7 @@ public class StockTestFixtures {
     private final ItemOptionValueRepository itemOptionValueRepository;
     private final OrderPolicyRepository orderPolicyRepository;
     private final OrderCreateService orderCreateService;
+    private final JdbcTemplate jdbcTemplate;
 
     public StockTestFixtures(
             ProjectRepository projectRepository,
@@ -47,7 +51,8 @@ public class StockTestFixtures {
             ItemOptionGroupRepository itemOptionGroupRepository,
             ItemOptionValueRepository itemOptionValueRepository,
             OrderPolicyRepository orderPolicyRepository,
-            OrderCreateService orderCreateService
+            OrderCreateService orderCreateService,
+            JdbcTemplate jdbcTemplate
     ) {
         this.projectRepository = projectRepository;
         this.projectItemRepository = projectItemRepository;
@@ -55,6 +60,7 @@ public class StockTestFixtures {
         this.itemOptionValueRepository = itemOptionValueRepository;
         this.orderPolicyRepository = orderPolicyRepository;
         this.orderCreateService = orderCreateService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public void ensureOrderPolicy() {
@@ -124,6 +130,32 @@ public class StockTestFixtures {
                         null, null, null, null
                 )
         )).orderId();
+    }
+
+    /**
+     * 재고 차감이 입금 확인 시점이던 때 만들어진 주문을 흉내 낸다 —
+     * 주문 생성 때 줄어든 재고를 원래대로 돌려놓고 차감 시각을 비운다.
+     */
+    public Long legacyOrder(OrderCreateItemRequestDto... lines) {
+        Map<Long, Integer> stockBefore = new HashMap<>();
+        Map<Long, Integer> optionStockBefore = new HashMap<>();
+        for (OrderCreateItemRequestDto line : lines) {
+            stockBefore.put(line.projectItemId(),
+                    projectItemRepository.findById(line.projectItemId()).orElseThrow().getStockQty());
+            if (line.optionValueIds() != null) {
+                for (Long optionValueId : line.optionValueIds()) {
+                    optionStockBefore.put(optionValueId,
+                            itemOptionValueRepository.findById(optionValueId).orElseThrow().getStockQty());
+                }
+            }
+        }
+        Long orderId = order(lines);
+        stockBefore.forEach((id, stockQty) ->
+                jdbcTemplate.update("update project_items set stock_qty = ? where id = ?", stockQty, id));
+        optionStockBefore.forEach((id, stockQty) ->
+                jdbcTemplate.update("update item_option_values set stock_qty = ? where id = ?", stockQty, id));
+        jdbcTemplate.update("update orders set stock_deducted_at = null where id = ?", orderId);
+        return orderId;
     }
 
     public Integer stock(ProjectItem item) {

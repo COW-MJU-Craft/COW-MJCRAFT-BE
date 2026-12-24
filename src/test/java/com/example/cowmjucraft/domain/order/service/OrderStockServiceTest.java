@@ -17,8 +17,10 @@ import com.example.cowmjucraft.domain.item.entity.ItemSaleType;
 import com.example.cowmjucraft.domain.item.entity.ItemStatus;
 import com.example.cowmjucraft.domain.item.entity.ItemType;
 import com.example.cowmjucraft.domain.item.entity.ProjectItem;
+import com.example.cowmjucraft.domain.item.repository.ItemOptionGroupRepository;
 import com.example.cowmjucraft.domain.item.repository.ItemOptionValueRepository;
 import com.example.cowmjucraft.domain.item.repository.ProjectItemRepository;
+import com.example.cowmjucraft.domain.order.dto.request.OrderCreateItemRequestDto;
 import com.example.cowmjucraft.domain.order.entity.Order;
 import com.example.cowmjucraft.domain.order.entity.OrderItem;
 import com.example.cowmjucraft.domain.order.entity.OrderItemOption;
@@ -28,8 +30,11 @@ import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.repository.OrderItemOptionRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderItemRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +58,8 @@ class OrderStockServiceTest {
     private ProjectItemRepository projectItemRepository;
     @Mock
     private ItemOptionValueRepository itemOptionValueRepository;
+    @Mock
+    private ItemOptionGroupRepository itemOptionGroupRepository;
     @Captor
     private ArgumentCaptor<Collection<Long>> idsCaptor;
 
@@ -66,63 +73,201 @@ class OrderStockServiceTest {
                 orderItemRepository,
                 orderItemOptionRepository,
                 projectItemRepository,
-                itemOptionValueRepository
+                itemOptionValueRepository,
+                itemOptionGroupRepository
         );
         order = order();
     }
 
+    // ---- 주문 생성: 잠금 ----
+
     @Test
-    void deductOnPaymentConfirmed_일반상품_상품재고를주문수량만큼줄인다() {
-        // given
-        ProjectItem item = normalItem(1L, 10);
-        givenOrderItems(orderItem(item, 3));
-        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+    void lockForNewOrder_상품을먼저id순으로잠그고_그다음옵션값을id순으로잠근다() {
+        // given — 주문서가 상품 5, 상품 2 순서이고 옵션값은 300, 200 순서로 골랐다
+        List<OrderCreateItemRequestDto> items = List.of(
+                new OrderCreateItemRequestDto(5L, 1, List.of(300L, 200L)),
+                new OrderCreateItemRequestDto(2L, 1, null),
+                new OrderCreateItemRequestDto(5L, 2, List.of(200L))
+        );
 
         // when
-        orderStockService.deductOnPaymentConfirmed(ORDER_ID);
+        orderStockService.lockForNewOrder(items);
+
+        // then
+        InOrder inOrder = inOrder(projectItemRepository, itemOptionValueRepository);
+        inOrder.verify(projectItemRepository).findAllByIdInForUpdate(idsCaptor.capture());
+        assertThat(idsCaptor.getValue()).containsExactly(2L, 5L);
+        inOrder.verify(itemOptionValueRepository).findAllByIdInForUpdate(idsCaptor.capture());
+        assertThat(idsCaptor.getValue()).containsExactly(200L, 300L);
+    }
+
+    @Test
+    void lockForNewOrder_형식이잘못된줄은건너뛰고_잠글것이없으면조회하지않는다() {
+        // given — 검증은 가격 계산이 하므로 여기서는 예외를 내지 않는다
+        List<OrderCreateItemRequestDto> items = new ArrayList<>();
+        items.add(null);
+        items.add(new OrderCreateItemRequestDto(null, 1, List.of(200L)));
+
+        // when
+        orderStockService.lockForNewOrder(items);
+        orderStockService.lockForNewOrder(null);
+
+        // then
+        verifyNoInteractions(projectItemRepository, itemOptionValueRepository);
+    }
+
+    // ---- 주문 생성: 차감 ----
+
+    @Test
+    void deductOnOrderCreated_일반상품_상품재고를주문수량만큼줄인다() {
+        // given
+        ProjectItem item = normalItem(1L, 10);
+
+        // when
+        orderStockService.deductOnOrderCreated(List.of(line(item, 3)));
 
         // then
         assertThat(item.getStockQty()).isEqualTo(7);
     }
 
     @Test
-    void deductOnPaymentConfirmed_일반상품재고부족_INSUFFICIENT_STOCK이고재고는그대로다() {
+    void deductOnOrderCreated_재고부족_INSUFFICIENT_STOCK이고재고는그대로다() {
         // given
         ProjectItem item = normalItem(1L, 2);
-        givenOrderItems(orderItem(item, 3));
-        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
 
         // when & then
-        assertThatThrownBy(() -> orderStockService.deductOnPaymentConfirmed(ORDER_ID))
-                .isInstanceOf(OrderException.class)
-                .extracting(exception -> ((OrderException) exception).getErrorCode())
-                .isEqualTo(OrderErrorType.INSUFFICIENT_STOCK);
+        assertOrderError(
+                () -> orderStockService.deductOnOrderCreated(List.of(line(item, 3))),
+                OrderErrorType.INSUFFICIENT_STOCK
+        );
         assertThat(item.getStockQty()).isEqualTo(2);
     }
 
     @Test
-    void deductOnPaymentConfirmed_일반상품인데재고정보없음_STOCK_INFO_MISSING() {
-        // given
+    void deductOnOrderCreated_필수옵션상품_옵션값재고만줄인다() {
+        // given — 상품 재고가 비어 있고 옵션값으로 재고를 관리한다
         ProjectItem item = normalItem(1L, null);
-        givenOrderItems(orderItem(item, 1));
-        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+        ItemOptionValue black = optionValue(item, 200L, 10);
 
-        // when & then
-        assertThatThrownBy(() -> orderStockService.deductOnPaymentConfirmed(ORDER_ID))
-                .isInstanceOf(OrderException.class)
-                .extracting(exception -> ((OrderException) exception).getErrorCode())
-                .isEqualTo(OrderErrorType.STOCK_INFO_MISSING);
+        // when
+        orderStockService.deductOnOrderCreated(List.of(line(item, 2, black)));
+
+        // then
+        assertThat(black.getStockQty()).isEqualTo(8);
+        assertThat(item.getStockQty()).isNull();
     }
 
     @Test
-    void deductOnPaymentConfirmed_공동구매_달성수량을늘리고목표를넘겨도허용한다() {
+    void deductOnOrderCreated_선택옵션을고른주문_상품재고와옵션값재고를둘다줄인다() {
+        // given — 상품 재고도 있고, 고른 선택 옵션값에도 수량이 잡혀 있다
+        ProjectItem item = normalItem(1L, 100);
+        ItemOptionValue engraving = optionValue(item, 200L, 10);
+
+        // when
+        orderStockService.deductOnOrderCreated(List.of(line(item, 2, engraving)));
+
+        // then
+        assertThat(item.getStockQty()).isEqualTo(98);
+        assertThat(engraving.getStockQty()).isEqualTo(8);
+    }
+
+    @Test
+    void deductOnOrderCreated_필수옵션상품에옛상품재고가남아있어도_상품재고는쓰지않는다() {
+        // given — 필수 옵션 그룹을 만든 뒤 상품을 다시 저장하지 않아 상품 재고 0이 남아 있다
+        ProjectItem item = normalItem(1L, 0);
+        ItemOptionValue black = optionValue(item, 200L, 10);
+        when(itemOptionGroupRepository.findItemIdsWithRequiredGroup(any())).thenReturn(Set.of(1L));
+
+        // when — 남은 숫자 0 때문에 주문이 막히면 안 된다
+        orderStockService.deductOnOrderCreated(List.of(line(item, 2, black)));
+
+        // then
+        assertThat(black.getStockQty()).isEqualTo(8);
+        assertThat(item.getStockQty()).isZero();
+    }
+
+    @Test
+    void deductOnOrderCreated_무제한옵션값_차감하지않는다() {
+        // given
+        ProjectItem item = normalItem(1L, null);
+        ItemOptionValue unlimited = optionValue(item, 200L, null);
+
+        // when
+        orderStockService.deductOnOrderCreated(List.of(line(item, 5, unlimited)));
+
+        // then
+        assertThat(unlimited.getStockQty()).isNull();
+    }
+
+    @Test
+    void deductOnOrderCreated_같은상품이여러줄에나뉘어합계가재고를넘으면_INSUFFICIENT_STOCK() {
+        // given — 줄 하나씩은 재고 5 안쪽이지만 합치면 6이다
+        ProjectItem item = normalItem(1L, 5);
+        ItemOptionValue black = optionValue(item, 200L, null);
+        ItemOptionValue white = optionValue(item, 201L, null);
+
+        // when & then
+        assertOrderError(
+                () -> orderStockService.deductOnOrderCreated(List.of(line(item, 3, black), line(item, 3, white))),
+                OrderErrorType.INSUFFICIENT_STOCK
+        );
+    }
+
+    @Test
+    void deductOnOrderCreated_같은옵션값이여러줄에나뉘어합계가재고를넘으면_INSUFFICIENT_STOCK() {
+        // given — 색상 블랙(재고 5)을 사이즈만 달리해 3개씩 두 줄 담았다
+        ProjectItem item = normalItem(1L, null);
+        ItemOptionValue black = optionValue(item, 200L, 5);
+        ItemOptionValue small = optionValue(item, 300L, null);
+        ItemOptionValue large = optionValue(item, 301L, null);
+
+        // when & then
+        assertOrderError(
+                () -> orderStockService.deductOnOrderCreated(
+                        List.of(line(item, 3, black, small), line(item, 3, black, large))
+                ),
+                OrderErrorType.INSUFFICIENT_STOCK
+        );
+    }
+
+    @Test
+    void deductOnOrderCreated_공동구매_달성수량도재고도바꾸지않는다() {
+        // given
+        ProjectItem item = groupbuyItem(1L, 100, 40);
+
+        // when
+        orderStockService.deductOnOrderCreated(List.of(line(item, 3)));
+
+        // then — 입금이 확인돼야 달성으로 친다
+        assertThat(item.getFundedQty()).isEqualTo(40);
+        assertThat(item.getStockQty()).isNull();
+    }
+
+    // ---- 입금 확인 ----
+
+    @Test
+    void applyOnPaymentConfirmed_생성때차감한일반상품주문_재고를다시줄이지않는다() {
+        // given — 주문 생성 때 10에서 7로 이미 줄었다
+        ProjectItem item = normalItem(1L, 7);
+        givenOrderItems(orderItem(item, 3));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+
+        // when
+        orderStockService.applyOnPaymentConfirmed(ORDER_ID, true);
+
+        // then
+        assertThat(item.getStockQty()).isEqualTo(7);
+    }
+
+    @Test
+    void applyOnPaymentConfirmed_공동구매_달성수량을늘리고목표를넘겨도허용한다() {
         // given
         ProjectItem item = groupbuyItem(1L, 100, 98);
         givenOrderItems(orderItem(item, 3));
         when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
 
         // when
-        orderStockService.deductOnPaymentConfirmed(ORDER_ID);
+        orderStockService.applyOnPaymentConfirmed(ORDER_ID, true);
 
         // then
         assertThat(item.getFundedQty()).isEqualTo(101);
@@ -130,93 +275,81 @@ class OrderStockServiceTest {
     }
 
     @Test
-    void deductOnPaymentConfirmed_옵션을고른주문_옵션값재고만줄이고상품재고는안건드린다() {
-        // given
+    void applyOnPaymentConfirmed_차감전에만들어진주문_입금확인때재고를줄인다() {
+        // given — 재고 차감이 입금 확인 시점이던 때 만들어진 주문
         ProjectItem item = normalItem(1L, 100);
-        ItemOptionValue black = optionValue(item, 200L, 10);
+        ItemOptionValue engraving = optionValue(item, 200L, 10);
         OrderItem orderItem = orderItem(item, 2);
         givenOrderItems(orderItem);
-        when(orderItemOptionRepository.findByOrderItemIdIn(List.of(orderItem.getId())))
-                .thenReturn(List.of(new OrderItemOption(orderItem, black, "색상", "블랙", 500)));
+        givenOptions(new OrderItemOption(orderItem, engraving, "각인", "추가", 500));
         when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
-        when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(black));
+        when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(engraving));
 
         // when
-        orderStockService.deductOnPaymentConfirmed(ORDER_ID);
+        orderStockService.applyOnPaymentConfirmed(ORDER_ID, false);
 
         // then
-        assertThat(black.getStockQty()).isEqualTo(8);
-        assertThat(item.getStockQty()).isEqualTo(100);
+        assertThat(item.getStockQty()).isEqualTo(98);
+        assertThat(engraving.getStockQty()).isEqualTo(8);
     }
 
     @Test
-    void deductOnPaymentConfirmed_무제한옵션값_차감하지않는다() {
+    void applyOnPaymentConfirmed_차감전에만들어진주문이재고부족_INSUFFICIENT_STOCK() {
         // given
-        ProjectItem item = normalItem(1L, null);
-        ItemOptionValue unlimited = optionValue(item, 200L, null);
-        OrderItem orderItem = orderItem(item, 5);
-        givenOrderItems(orderItem);
-        when(orderItemOptionRepository.findByOrderItemIdIn(List.of(orderItem.getId())))
-                .thenReturn(List.of(new OrderItemOption(orderItem, unlimited, "각인", "추가", 0)));
+        ProjectItem item = normalItem(1L, 2);
+        givenOrderItems(orderItem(item, 3));
         when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
-        when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(unlimited));
-
-        // when
-        orderStockService.deductOnPaymentConfirmed(ORDER_ID);
-
-        // then
-        assertThat(unlimited.getStockQty()).isNull();
-    }
-
-    @Test
-    void deductOnPaymentConfirmed_옵션값재고부족_INSUFFICIENT_STOCK() {
-        // given
-        ProjectItem item = normalItem(1L, null);
-        ItemOptionValue black = optionValue(item, 200L, 1);
-        OrderItem orderItem = orderItem(item, 2);
-        givenOrderItems(orderItem);
-        when(orderItemOptionRepository.findByOrderItemIdIn(List.of(orderItem.getId())))
-                .thenReturn(List.of(new OrderItemOption(orderItem, black, "색상", "블랙", 500)));
-        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
-        when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(black));
 
         // when & then
-        assertThatThrownBy(() -> orderStockService.deductOnPaymentConfirmed(ORDER_ID))
-                .isInstanceOf(OrderException.class)
-                .extracting(exception -> ((OrderException) exception).getErrorCode())
-                .isEqualTo(OrderErrorType.INSUFFICIENT_STOCK);
-        assertThat(black.getStockQty()).isEqualTo(1);
+        assertOrderError(
+                () -> orderStockService.applyOnPaymentConfirmed(ORDER_ID, false),
+                OrderErrorType.INSUFFICIENT_STOCK
+        );
+        assertThat(item.getStockQty()).isEqualTo(2);
     }
 
     @Test
-    void deductOnPaymentConfirmed_주문항목없음_ORDER_ITEMS_EMPTY() {
+    void applyOnPaymentConfirmed_차감전에만들어진주문인데재고정보없음_STOCK_INFO_MISSING() {
+        // given
+        ProjectItem item = normalItem(1L, null);
+        givenOrderItems(orderItem(item, 1));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+
+        // when & then
+        assertOrderError(
+                () -> orderStockService.applyOnPaymentConfirmed(ORDER_ID, false),
+                OrderErrorType.STOCK_INFO_MISSING
+        );
+    }
+
+    @Test
+    void applyOnPaymentConfirmed_주문항목없음_ORDER_ITEMS_EMPTY() {
         // given
         when(orderItemRepository.findAllByOrderIdOrderByProjectItemIdAsc(ORDER_ID)).thenReturn(List.of());
 
         // when & then
-        assertThatThrownBy(() -> orderStockService.deductOnPaymentConfirmed(ORDER_ID))
-                .isInstanceOf(OrderException.class)
-                .extracting(exception -> ((OrderException) exception).getErrorCode())
-                .isEqualTo(OrderErrorType.ORDER_ITEMS_EMPTY);
+        assertOrderError(
+                () -> orderStockService.applyOnPaymentConfirmed(ORDER_ID, true),
+                OrderErrorType.ORDER_ITEMS_EMPTY
+        );
         verifyNoInteractions(projectItemRepository, itemOptionValueRepository);
     }
 
     @Test
-    void deductOnPaymentConfirmed_잠근결과에상품이없음_ITEM_NOT_FOUND() {
+    void applyOnPaymentConfirmed_잠근결과에상품이없음_ITEM_NOT_FOUND() {
         // given — 주문 항목은 있는데 상품 행이 조회되지 않는다
-        ProjectItem item = normalItem(1L, 10);
-        givenOrderItems(orderItem(item, 1));
+        givenOrderItems(orderItem(normalItem(1L, 10), 1));
         when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of());
 
         // when & then
-        assertThatThrownBy(() -> orderStockService.deductOnPaymentConfirmed(ORDER_ID))
-                .isInstanceOf(OrderException.class)
-                .extracting(exception -> ((OrderException) exception).getErrorCode())
-                .isEqualTo(OrderErrorType.ITEM_NOT_FOUND);
+        assertOrderError(
+                () -> orderStockService.applyOnPaymentConfirmed(ORDER_ID, true),
+                OrderErrorType.ITEM_NOT_FOUND
+        );
     }
 
     @Test
-    void deductOnPaymentConfirmed_상품을먼저id순으로잠그고_그다음옵션값을id순으로잠근다() {
+    void applyOnPaymentConfirmed_상품을먼저id순으로잠그고_그다음옵션값을id순으로잠근다() {
         // given — 주문 항목이 상품 5, 상품 2 순서로 들어오고 옵션값은 300, 200 순서로 골랐다
         ProjectItem item5 = normalItem(5L, null);
         ProjectItem item2 = normalItem(2L, 10);
@@ -225,15 +358,15 @@ class OrderStockServiceTest {
         OrderItem optionLine = orderItem(item5, 1);
         OrderItem plainLine = orderItem(item2, 1);
         givenOrderItems(optionLine, plainLine);
-        when(orderItemOptionRepository.findByOrderItemIdIn(any())).thenReturn(List.of(
+        givenOptions(
                 new OrderItemOption(optionLine, value300, "사이즈", "L", 0),
                 new OrderItemOption(optionLine, value200, "색상", "블랙", 0)
-        ));
+        );
         when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item2, item5));
         when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(value200, value300));
 
         // when
-        orderStockService.deductOnPaymentConfirmed(ORDER_ID);
+        orderStockService.applyOnPaymentConfirmed(ORDER_ID, true);
 
         // then — 락 순서: 상품 → 옵션값, 각각 id 오름차순
         InOrder inOrder = inOrder(projectItemRepository, itemOptionValueRepository);
@@ -241,10 +374,112 @@ class OrderStockServiceTest {
         assertThat(idsCaptor.getValue()).containsExactly(2L, 5L);
         inOrder.verify(itemOptionValueRepository).findAllByIdInForUpdate(idsCaptor.capture());
         assertThat(idsCaptor.getValue()).containsExactly(200L, 300L);
-        assertThat(value200.getStockQty()).isEqualTo(9);
-        assertThat(value300.getStockQty()).isEqualTo(9);
-        assertThat(item2.getStockQty()).isEqualTo(9);
     }
+
+    // ---- 입금 전 취소: 복구 ----
+
+    @Test
+    void restoreOnCanceled_일반상품_차감했던상품재고를되돌린다() {
+        // given
+        ProjectItem item = normalItem(1L, 7);
+        givenOrderItems(orderItem(item, 3));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+
+        // when
+        orderStockService.restoreOnCanceled(ORDER_ID);
+
+        // then
+        assertThat(item.getStockQty()).isEqualTo(10);
+    }
+
+    @Test
+    void restoreOnCanceled_옵션을고른주문_주문당시고른옵션값과상품재고에되돌린다() {
+        // given
+        ProjectItem item = normalItem(1L, 98);
+        ItemOptionValue engraving = optionValue(item, 200L, 8);
+        ItemOptionValue unlimited = optionValue(item, 201L, null);
+        OrderItem orderItem = orderItem(item, 2);
+        givenOrderItems(orderItem);
+        givenOptions(
+                new OrderItemOption(orderItem, engraving, "각인", "추가", 500),
+                new OrderItemOption(orderItem, unlimited, "포장", "선물 포장", 0)
+        );
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+        when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(engraving, unlimited));
+
+        // when
+        orderStockService.restoreOnCanceled(ORDER_ID);
+
+        // then — 무제한 옵션값은 되돌릴 숫자가 없다
+        assertThat(item.getStockQty()).isEqualTo(100);
+        assertThat(engraving.getStockQty()).isEqualTo(10);
+        assertThat(unlimited.getStockQty()).isNull();
+    }
+
+    @Test
+    void restoreOnCanceled_필수옵션상품_상품재고는비어있는채로두고옵션값만되돌린다() {
+        // given
+        ProjectItem item = normalItem(1L, null);
+        ItemOptionValue black = optionValue(item, 200L, 8);
+        OrderItem orderItem = orderItem(item, 2);
+        givenOrderItems(orderItem);
+        givenOptions(new OrderItemOption(orderItem, black, "색상", "블랙", 0));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+        when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(black));
+
+        // when
+        orderStockService.restoreOnCanceled(ORDER_ID);
+
+        // then
+        assertThat(item.getStockQty()).isNull();
+        assertThat(black.getStockQty()).isEqualTo(10);
+    }
+
+    @Test
+    void restoreOnCanceled_필수옵션상품에옛상품재고가남아있어도_상품재고는건드리지않는다() {
+        // given
+        ProjectItem item = normalItem(1L, 0);
+        ItemOptionValue black = optionValue(item, 200L, 8);
+        OrderItem orderItem = orderItem(item, 2);
+        givenOrderItems(orderItem);
+        givenOptions(new OrderItemOption(orderItem, black, "색상", "블랙", 0));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+        when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(black));
+        when(itemOptionGroupRepository.findItemIdsWithRequiredGroup(any())).thenReturn(Set.of(1L));
+
+        // when
+        orderStockService.restoreOnCanceled(ORDER_ID);
+
+        // then
+        assertThat(item.getStockQty()).isZero();
+        assertThat(black.getStockQty()).isEqualTo(10);
+    }
+
+    @Test
+    void restoreOnCanceled_공동구매_입금전이라달성수량을건드리지않는다() {
+        // given
+        ProjectItem item = groupbuyItem(1L, 100, 40);
+        givenOrderItems(orderItem(item, 3));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+
+        // when
+        orderStockService.restoreOnCanceled(ORDER_ID);
+
+        // then
+        assertThat(item.getFundedQty()).isEqualTo(40);
+        assertThat(item.getStockQty()).isNull();
+    }
+
+    @Test
+    void restoreOnCanceled_주문항목없음_ORDER_ITEMS_EMPTY() {
+        // given
+        when(orderItemRepository.findAllByOrderIdOrderByProjectItemIdAsc(ORDER_ID)).thenReturn(List.of());
+
+        // when & then
+        assertOrderError(() -> orderStockService.restoreOnCanceled(ORDER_ID), OrderErrorType.ORDER_ITEMS_EMPTY);
+    }
+
+    // ---- 일괄 처리용 잠금 ----
 
     @Test
     void lockStockRows_여러주문의상품과옵션값을한번에정렬해잠근다() {
@@ -281,6 +516,21 @@ class OrderStockServiceTest {
 
     private void givenOrderItems(OrderItem... orderItems) {
         when(orderItemRepository.findAllByOrderIdOrderByProjectItemIdAsc(ORDER_ID)).thenReturn(List.of(orderItems));
+    }
+
+    private void givenOptions(OrderItemOption... options) {
+        when(orderItemOptionRepository.findByOrderItemIdIn(any())).thenReturn(List.of(options));
+    }
+
+    private OrderPricingService.PriceLine line(ProjectItem item, int quantity, ItemOptionValue... selectedOptions) {
+        return new OrderPricingService.PriceLine(item, List.of(selectedOptions), quantity, 10_000, 10_000 * quantity);
+    }
+
+    private void assertOrderError(ThrowingCallable call, OrderErrorType expected) {
+        assertThatThrownBy(call)
+                .isInstanceOf(OrderException.class)
+                .extracting(exception -> ((OrderException) exception).getErrorCode())
+                .isEqualTo(expected);
     }
 
     private OrderItem orderItem(ProjectItem item, int quantity) {

@@ -57,10 +57,10 @@ class StockAdjustIntegrationTest {
     }
 
     @Test
-    void update_수정화면을열어둔사이결제확정된차감분을_덮어쓰지않는다() {
-        // given — 관리자가 재고 10을 보고 수정 화면을 열어 둔 사이, 3개 주문이 결제확정돼 7이 됐다
+    void update_수정화면을열어둔사이주문으로줄어든재고를_덮어쓰지않는다() {
+        // given — 관리자가 재고 10을 보고 수정 화면을 열어 둔 사이, 3개 주문이 들어와 7이 됐다
         ProjectItem item = fixtures.normalItem(fixtures.project(), 10);
-        adminOrderPaymentService.confirmPaid(fixtures.order(fixtures.line(item, 3)));
+        fixtures.order(fixtures.line(item, 3));
         assertThat(fixtures.stock(item)).isEqualTo(7);
 
         // when — 관리자가 상품 설명만 고쳐 저장한다 (수정 요청에는 재고가 실려 오지 않는다)
@@ -127,7 +127,7 @@ class StockAdjustIntegrationTest {
         ProjectItem item = fixtures.normalItem(fixtures.project(), null);
         ItemOptionValue value = fixtures.optionValue(item, true, 10);
         Long groupId = value.getOptionGroup().getId();
-        adminOrderPaymentService.confirmPaid(fixtures.order(fixtures.line(item, 4, value)));
+        fixtures.order(fixtures.line(item, 4, value));
         assertThat(fixtures.optionStock(value)).isEqualTo(6);
 
         // when — 이름만 고친다
@@ -162,7 +162,7 @@ class StockAdjustIntegrationTest {
                 .isInstanceOf(ItemException.class)
                 .extracting(exception -> ((ItemException) exception).getErrorCode())
                 .isEqualTo(ItemErrorType.SALE_TYPE_CHANGE_NOT_ALLOWED);
-        assertThat(fixtures.stock(ordered)).isEqualTo(10);
+        assertThat(fixtures.stock(ordered)).isEqualTo(9);
 
         // when — 주문이 없는 상품은 공동구매로 바꿨다가 다시 일반 판매로 돌릴 수 있다
         adminItemService.update(untouched.getId(), groupbuyUpdateRequest());
@@ -175,11 +175,11 @@ class StockAdjustIntegrationTest {
     }
 
     @Test
-    void advanceOrderStatuses_입금대기주문여러건을일괄결제확정하면_전부차감된다() {
+    void advanceOrderStatuses_입금대기주문여러건을일괄결제확정하면_공동구매달성수량이전부반영된다() {
         // given — 주문 두 건이 상품을 서로 반대 순서로 담고 있다
         Project project = fixtures.project();
-        ProjectItem first = fixtures.normalItem(project, 10);
-        ProjectItem second = fixtures.normalItem(project, 10);
+        ProjectItem first = fixtures.groupbuyItem(project, 100);
+        ProjectItem second = fixtures.groupbuyItem(project, 100);
         Long orderA = fixtures.order(fixtures.line(first, 1), fixtures.line(second, 2));
         Long orderB = fixtures.order(fixtures.line(second, 3), fixtures.line(first, 4));
 
@@ -187,8 +187,8 @@ class StockAdjustIntegrationTest {
         adminProjectOrderService.advanceOrderStatuses(project.getId(), List.of(orderA, orderB));
 
         // then
-        assertThat(fixtures.stock(first)).isEqualTo(5);
-        assertThat(fixtures.stock(second)).isEqualTo(5);
+        assertThat(fixtures.funded(first)).isEqualTo(5);
+        assertThat(fixtures.funded(second)).isEqualTo(5);
         assertThat(orderRepository.findById(orderA).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(orderRepository.findById(orderB).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
     }
