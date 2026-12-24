@@ -256,7 +256,8 @@ public class AdminItemService {
                 ))
                 .toList();
 
-        return toAdminDetailResponse(item, imageDtos, urls);
+        boolean saleTypeChangeable = !orderItemRepository.existsByProjectItemId(itemId);
+        return toAdminDetailResponse(item, imageDtos, urls, saleTypeChangeable);
     }
 
     @Transactional
@@ -589,7 +590,8 @@ public class AdminItemService {
     private AdminProjectItemDetailResponseDto toAdminDetailResponse(
             ProjectItem item,
             List<ProjectItemImageResponseDto> images,
-            Map<String, String> urls
+            Map<String, String> urls,
+            boolean saleTypeChangeable
     ) {
         GroupbuyInfo info = calculateGroupbuyInfo(item);
         Integer stockQty = item.getSaleType() == ItemSaleType.NORMAL ? item.getStockQty() : null;
@@ -612,6 +614,7 @@ public class AdminItemService {
                 info.fundedQty(),
                 info.achievementRate(),
                 info.remainingQty(),
+                saleTypeChangeable,
                 item.getCreatedAt(),
                 item.getUpdatedAt()
         );
