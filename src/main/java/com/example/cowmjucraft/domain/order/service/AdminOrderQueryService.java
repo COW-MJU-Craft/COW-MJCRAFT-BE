@@ -28,6 +28,7 @@ public class AdminOrderQueryService {
     private final OrderDetailQueryService orderDetailQueryService;
     private final OrderLookupLinkBuilder orderLookupLinkBuilder;
     private final MailOutboxService mailOutboxService;
+    private final OrderStockService orderStockService;
 
     @Transactional(readOnly = true)
     public List<AdminOrderListItemResponseDto> getOrders(
@@ -57,6 +58,7 @@ public class AdminOrderQueryService {
 
         if (order.getStatus() == OrderStatus.PENDING_DEPOSIT) {
             OrderStatusTransitionPolicy.validate(order.getStatus(), OrderStatus.CANCELED);
+            restoreStockIfDeducted(order);
             order.cancelPendingDeposit(now, normalizedReason);
 
             mailOutboxService.enqueueStatusMail(
@@ -91,6 +93,14 @@ public class AdminOrderQueryService {
         }
 
         return new AdminOrderStatusResponseDto(order.getId(), order.getStatus().name());
+    }
+
+    /** 주문 생성 때 재고를 줄인 주문만 되돌린다. 차감 시점이 입금 확인이던 때의 입금 대기 주문은 줄인 재고가 없다. */
+    private void restoreStockIfDeducted(Order order) {
+        if (order.getStockDeductedAt() != null) {
+            // 락 순서: 주문(위에서 잠금) → 상품 → 옵션값
+            orderStockService.restoreOnCanceled(order.getId());
+        }
     }
 
     private String normalizeOptionalText(String value) {

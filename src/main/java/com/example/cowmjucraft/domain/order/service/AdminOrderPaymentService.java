@@ -31,15 +31,14 @@ public class AdminOrderPaymentService {
 
         OrderStatusTransitionPolicy.validate(order.getStatus(), OrderStatus.PAID);
 
-        if (order.getStockDeductedAt() != null) {
-            throw new OrderException(OrderErrorType.ALREADY_STOCK_DEDUCTED, "orderId=" + orderId);
-        }
+        // 재고는 주문 생성 때 이미 줄였다. 차감 시점이 입금 확인이던 때 만들어진 주문만 여기서 줄인다.
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime stockDeductedAt = order.getStockDeductedAt();
 
         // 락 순서: 주문 → 상품 → 옵션값 (OrderStockService 참고)
-        orderStockService.deductOnPaymentConfirmed(orderId);
+        orderStockService.applyOnPaymentConfirmed(orderId, stockDeductedAt != null);
 
-        LocalDateTime now = LocalDateTime.now();
-        order.confirmPaid(now, now);
+        order.confirmPaid(now, stockDeductedAt != null ? stockDeductedAt : now);
 
         OrderBuyer buyer = orderBuyerRepository.findById(orderId)
                 .orElseThrow(() -> new OrderException(OrderErrorType.BUYER_NOT_FOUND, "orderId=" + orderId));

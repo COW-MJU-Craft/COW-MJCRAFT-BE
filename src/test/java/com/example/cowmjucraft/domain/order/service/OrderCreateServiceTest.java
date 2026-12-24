@@ -1,5 +1,8 @@
 package com.example.cowmjucraft.domain.order.service;
 
+import com.example.cowmjucraft.domain.order.exception.OrderErrorType;
+import com.example.cowmjucraft.domain.order.entity.OrderStatus;
+import org.mockito.InOrder;
 import org.mockito.ArgumentCaptor;
 import com.example.cowmjucraft.domain.customer.entity.Customer;
 import com.example.cowmjucraft.domain.customer.service.CustomerAccountService;
@@ -117,6 +120,13 @@ class OrderCreateServiceTest {
                 new PasswordPolicy(),
                 projectRepository,
                 orderPricingService,
+                new OrderStockService(
+                        orderItemRepository,
+                        orderItemOptionRepository,
+                        projectItemRepository,
+                        itemOptionValueRepository,
+                        itemOptionGroupRepository
+                ),
                 customerAccountService,
                 new OrderNoGenerator(),
                 orderLookupLinkBuilder
@@ -297,6 +307,114 @@ class OrderCreateServiceTest {
         assertThat(captor.getValue()).hasSize(1);
         assertThat(captor.getValue().getFirst().getOptionValueNameSnapshot()).isEqualTo("블랙");
         assertThat(captor.getValue().getFirst().getAdditionalPriceSnapshot()).isEqualTo(500);
+    }
+
+    @Test
+    void createOrder_일반상품_주문생성시재고를줄이고차감시각을남긴다() {
+        // given
+        ProjectItem item = normalItem(1L, 10);
+        when(orderAuthRepository.existsByLookupId("guest-mju-001")).thenReturn(false);
+        when(projectItemRepository.findAllById(Set.of(1L))).thenReturn(List.of(item));
+        stubOrderSave();
+
+        // when
+        orderCreateService.createOrder(request(3));
+
+        // then
+        assertThat(item.getStockQty()).isEqualTo(7);
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(OrderStatus.PENDING_DEPOSIT);
+        assertThat(captor.getValue().getStockDeductedAt()).isNotNull();
+    }
+
+    @Test
+    void createOrder_상품과옵션값을잠근뒤에_가격계산이읽는다() {
+        // given
+        ProjectItem item = normalItemWithOptions(1L);
+        ItemOptionGroup colorGroup = optionGroup(item, 20L, "색상", true, 0);
+        ItemOptionValue black = optionValue(colorGroup, 200L, "블랙", 500, 10, 0);
+        when(orderAuthRepository.existsByLookupId("guest-mju-001")).thenReturn(false);
+        when(projectItemRepository.findAllById(Set.of(1L))).thenReturn(List.of(item));
+        when(itemOptionGroupRepository.findByItemIdInOrderBySortOrderAsc(List.of(1L))).thenReturn(List.of(colorGroup));
+        when(itemOptionValueRepository.findAllById(Set.of(200L))).thenReturn(List.of(black));
+        stubOrderSave();
+
+        // when
+        orderCreateService.createOrder(requestWithOption(2, 200L));
+
+        // then — 락 순서: 상품 → 옵션값 → (가격 계산의 조회) → 프로젝트
+        InOrder inOrder = org.mockito.Mockito.inOrder(projectItemRepository, itemOptionValueRepository, projectRepository);
+        inOrder.verify(projectItemRepository).findAllByIdInForUpdate(any());
+        inOrder.verify(itemOptionValueRepository).findAllByIdInForUpdate(any());
+        inOrder.verify(projectItemRepository).findAllById(any());
+        inOrder.verify(projectRepository).findByIdForUpdate(10L);
+        assertThat(black.getStockQty()).isEqualTo(8);
+    }
+
+    @Test
+    void createOrder_같은옵션값을여러줄에나눠담아합계가재고를넘으면_OrderException발생하고주문을저장하지않는다() {
+        // given — 블랙(재고 5)을 사이즈만 달리해 3개씩 두 줄 담았다. 줄 하나씩은 재고 안쪽이다.
+        ProjectItem item = normalItemWithOptions(1L);
+        ItemOptionGroup colorGroup = optionGroup(item, 20L, "색상", true, 0);
+        ItemOptionGroup sizeGroup = optionGroup(item, 21L, "사이즈", true, 1);
+        ItemOptionValue black = optionValue(colorGroup, 200L, "블랙", 0, 5, 0);
+        ItemOptionValue small = optionValue(sizeGroup, 300L, "S", 0, null, 0);
+        ItemOptionValue large = optionValue(sizeGroup, 301L, "L", 0, null, 1);
+        when(orderAuthRepository.existsByLookupId("guest-mju-001")).thenReturn(false);
+        when(projectItemRepository.findAllById(Set.of(1L))).thenReturn(List.of(item));
+        when(itemOptionGroupRepository.findByItemIdInOrderBySortOrderAsc(List.of(1L)))
+                .thenReturn(List.of(colorGroup, sizeGroup));
+        when(itemOptionValueRepository.findAllById(Set.of(200L, 300L, 301L))).thenReturn(List.of(black, small, large));
+        OrderCreateRequestDto base = request(1);
+        OrderCreateRequestDto request = new OrderCreateRequestDto(
+                base.lookupId(), base.password(), base.depositorName(),
+                base.privacyAgreed(), base.refundAgreed(), base.cancelRiskAgreed(),
+                List.of(
+                        new OrderCreateItemRequestDto(1L, 3, List.of(200L, 300L)),
+                        new OrderCreateItemRequestDto(1L, 3, List.of(200L, 301L))
+                ),
+                base.buyer(), base.fulfillment()
+        );
+
+        // when & then
+        assertThatThrownBy(() -> orderCreateService.createOrder(request))
+                .isInstanceOf(OrderException.class)
+                .extracting(exception -> ((OrderException) exception).getErrorCode())
+                .isEqualTo(OrderErrorType.INSUFFICIENT_STOCK);
+        verify(orderRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void createOrder_공동구매상품_주문생성시달성수량을바꾸지않는다() {
+        // given
+        ProjectItem item = groupbuyItem(1L, 100, 40);
+        when(orderAuthRepository.existsByLookupId("guest-mju-001")).thenReturn(false);
+        when(projectItemRepository.findAllById(Set.of(1L))).thenReturn(List.of(item));
+        stubOrderSave();
+
+        // when
+        orderCreateService.createOrder(request(3));
+
+        // then — 달성 수량은 입금이 확인돼야 늘어난다
+        assertThat(item.getFundedQty()).isEqualTo(40);
+    }
+
+    private void stubOrderSave() {
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
+            Order order = invocation.getArgument(0);
+            ReflectionTestUtils.setField(order, "id", 10L);
+            return order;
+        });
+        when(passwordEncoder.encode("Pa$$w0rd!")).thenReturn("encoded-password");
+        when(orderViewTokenService.issueNewToken(any(Order.class), any())).thenReturn("raw-token");
+        when(orderLookupLinkBuilder.build(any())).thenReturn("https://example.com/lookup#orderNo=test");
+    }
+
+    private ProjectItem normalItem(Long id, Integer stockQty) {
+        ProjectItem item = normalItemWithOptions(id);
+        ReflectionTestUtils.setField(item, "stockQty", stockQty);
+        return item;
     }
 
     private ProjectItem normalItemWithOptions(Long id) {

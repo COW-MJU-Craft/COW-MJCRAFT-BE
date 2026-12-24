@@ -38,6 +38,8 @@ class OrderAutoCancelServiceTest {
     private MailOutboxService mailOutboxService;
     @Mock
     private OrderLookupLinkBuilder orderLookupLinkBuilder;
+    @Mock
+    private OrderStockService orderStockService;
 
     @InjectMocks
     private OrderAutoCancelService orderAutoCancelService;
@@ -68,10 +70,29 @@ class OrderAutoCancelServiceTest {
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
         assertThat(order.getCanceledAt()).isEqualTo(NOW);
         assertThat(order.getCancelReason()).isEqualTo("입금 기한 초과 (자동 취소)");
+        // 차감 전에 만들어진 주문(stockDeductedAt 없음)은 되돌릴 재고가 없다
+        then(orderStockService).shouldHaveNoInteractions();
         then(mailOutboxService).should().enqueueStatusMail(
                 eq(MailOutboxEventType.CANCELED), any(), eq("hong@example.com"), eq("홍길동"),
                 eq(ORDER_NO), eq(LOOKUP_URL), eq("입금 기한 초과 (자동 취소)"), eq(NOW)
         );
+    }
+
+    @Test
+    void cancelIfExpired_재고를차감한주문_취소하면서재고를되돌린다() {
+        // given — 주문 생성 때 재고를 줄인 주문
+        Order order = order(OrderStatus.PENDING_DEPOSIT, DEADLINE);
+        order.updateStockDeductedAt(DEADLINE.minusDays(1));
+        given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
+        given(orderBuyerRepository.findById(ORDER_ID)).willReturn(Optional.empty());
+
+        // when
+        boolean canceled = orderAutoCancelService.cancelIfExpired(ORDER_ID, NOW);
+
+        // then
+        assertThat(canceled).isTrue();
+        then(orderStockService).should().restoreOnCanceled(ORDER_ID);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
     }
 
     @Test
@@ -87,6 +108,7 @@ class OrderAutoCancelServiceTest {
         assertThat(canceled).isFalse();
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         then(mailOutboxService).should(never()).enqueueStatusMail(any(), any(), any(), any(), any(), any(), any(), any());
+        then(orderStockService).shouldHaveNoInteractions();
     }
 
     @Test
