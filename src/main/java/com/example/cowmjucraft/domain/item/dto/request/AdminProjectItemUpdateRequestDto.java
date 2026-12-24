@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-@Schema(description = "프로젝트 물품 수정 요청")
+@Schema(description = "프로젝트 물품 수정 요청. 재고·달성 수량은 받지 않는다 — 수량 조정 API를 사용한다.")
 public record AdminProjectItemUpdateRequestDto(
 
         @NotBlank
@@ -41,17 +41,10 @@ public record AdminProjectItemUpdateRequestDto(
         @Schema(description = "목표 수량 (GROUPBUY 전용)", example = "100")
         Integer targetQty,
 
-        @Schema(description = "현재 모금 수량 (null 허용)", example = "0")
-        Integer fundedQty,
-
         @Schema(description = "아이템 타입", example = "PHYSICAL")
         ItemType itemType,
 
         @Schema(description = "저널 파일 S3 object key (presign-put 결과 key)", example = "uploads/projects/1/journals/uuid-journal.pdf")
-        String journalFileKey,
-
-        @Min(0)
-        @Schema(description = "재고 수량 (NORMAL 전용)", example = "50")
-        Integer stockQty
+        String journalFileKey
 ) {
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static com.example.cowmjucraft.domain.order.OrderTestFixtures.project;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -29,6 +30,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -48,6 +50,8 @@ class AdminProjectOrderServiceTest {
     private OrderFulfillmentRepository orderFulfillmentRepository;
     @Mock
     private AdminOrderPaymentService adminOrderPaymentService;
+    @Mock
+    private OrderStockService orderStockService;
 
     private AdminProjectOrderService adminProjectOrderService;
 
@@ -63,7 +67,8 @@ class AdminProjectOrderServiceTest {
                         mock(OrderItemRepository.class),
                         mock(OrderItemOptionRepository.class)
                 ),
-                adminOrderPaymentService
+                adminOrderPaymentService,
+                orderStockService
         );
     }
 
@@ -136,6 +141,8 @@ class AdminProjectOrderServiceTest {
         assertThat(response.newStatus()).isEqualTo("IN_PRODUCTION");
         assertThat(response.updatedOrderIds()).containsExactly(10L, 20L);
         verifyNoInteractions(adminOrderPaymentService);
+        // 재고를 건드리지 않는 경우에는 상품·옵션값을 잠그지 않는다
+        verifyNoInteractions(orderStockService);
     }
 
     @Test
@@ -153,8 +160,11 @@ class AdminProjectOrderServiceTest {
 
         // then
         assertThat(response.newStatus()).isEqualTo("PAID");
-        verify(adminOrderPaymentService).confirmPaid(10L);
-        verify(adminOrderPaymentService).confirmPaid(20L);
+        // 주문별 처리에 들어가기 전에 대상 전체의 재고 행을 한 번에 잠가 주문 간 락 순서를 맞춘다
+        InOrder inOrder = inOrder(orderStockService, adminOrderPaymentService);
+        inOrder.verify(orderStockService).lockStockRows(List.of(10L, 20L));
+        inOrder.verify(adminOrderPaymentService).confirmPaid(10L);
+        inOrder.verify(adminOrderPaymentService).confirmPaid(20L);
     }
 
     @Test
@@ -170,6 +180,8 @@ class AdminProjectOrderServiceTest {
         assertThat(first.getStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(second.getStatus()).isEqualTo(OrderStatus.IN_PRODUCTION);
         verifyNoInteractions(adminOrderPaymentService);
+        // 재고를 건드리지 않는 경우에는 상품·옵션값을 잠그지 않는다
+        verifyNoInteractions(orderStockService);
     }
 
     @Test

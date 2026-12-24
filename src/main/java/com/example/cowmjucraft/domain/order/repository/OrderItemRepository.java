@@ -12,6 +12,10 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
 
     List<OrderItem> findAllByOrderIdOrderByProjectItemIdAsc(Long orderId);
 
+    List<OrderItem> findAllByOrderIdIn(Collection<Long> orderIds);
+
+    boolean existsByProjectItemId(Long projectItemId);
+
     @Query("""
             select oi
             from OrderItem oi

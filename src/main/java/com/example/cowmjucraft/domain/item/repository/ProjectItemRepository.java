@@ -1,6 +1,7 @@
 package com.example.cowmjucraft.domain.item.repository;
 
 import com.example.cowmjucraft.domain.item.entity.ProjectItem;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -19,12 +20,19 @@ public interface ProjectItemRepository extends JpaRepository<ProjectItem, Long> 
 """)
     List<ProjectItem> findByProjectIdOrderByCreatedAtDescIdDesc(@Param("projectId") Long projectId);
 
-    // 삭제 stamp 대상 수집 등 내부 처리용 — 삭제된 항목까지 전부 반환한다.
-    List<ProjectItem> findByProjectId(Long projectId);
-
     boolean existsByProjectId(Long projectId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select pi from ProjectItem pi where pi.id = :id")
     Optional<ProjectItem> findByIdForUpdate(@Param("id") Long id);
+
+    /** 여러 상품을 id 오름차순으로 한 번에 잠근다 — 재고를 쓰는 모든 경로가 같은 순서를 지켜 교착을 피한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select pi from ProjectItem pi where pi.id in :ids order by pi.id asc")
+    List<ProjectItem> findAllByIdInForUpdate(@Param("ids") Collection<Long> ids);
+
+    /** 프로젝트 소속 상품(삭제된 항목 포함)을 id 오름차순으로 잠근다 — 프로젝트 삭제 시 상품 행을 덮어쓰기 전에 쓴다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select pi from ProjectItem pi where pi.project.id = :projectId order by pi.id asc")
+    List<ProjectItem> findAllByProjectIdForUpdate(@Param("projectId") Long projectId);
 }
