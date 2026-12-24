@@ -1,12 +1,16 @@
 package com.example.cowmjucraft.domain.item.controller.admin;
 
+import com.example.cowmjucraft.domain.item.dto.request.AdminItemFundedQtyAdjustRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemImageCreateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemImageOrderPatchRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemPresignPutBatchRequestDto;
+import com.example.cowmjucraft.domain.item.dto.request.AdminItemStockAdjustRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminProjectItemCreateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminProjectItemUpdateRequestDto;
+import com.example.cowmjucraft.domain.item.dto.response.AdminItemFundedQtyResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminItemImageOrderPatchResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminItemPresignPutBatchResponseDto;
+import com.example.cowmjucraft.domain.item.dto.response.AdminItemStockResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminProjectItemDetailResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminProjectItemResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.ProjectItemImageResponseDto;
@@ -159,6 +163,9 @@ public interface AdminItemControllerDocs {
             summary = "프로젝트 물품 수정",
             description = """
                     물품 정보를 수정합니다.
+                    재고(stockQty)와 달성 수량(fundedQty)은 이 API로 바꿀 수 없습니다 — 수량 조정 API를 사용합니다.
+                    판매 유형을 일반 판매로 바꾸거나 필수 옵션이 없어져 상품 재고가 새로 필요해지면 0에서 시작합니다.
+                    주문이 있는 상품은 판매 유형(saleType)을 바꿀 수 없습니다 (409).
                     JOURNAL 아이템 업로드는 2-step입니다.
                     Step1) /api/admin/projects/{projectId}/journals/presign-put 호출 → uploadUrl로 PUT 업로드
                     Step2) 수정 요청의 journalFileKey에 Step1의 key 저장
@@ -182,8 +189,7 @@ public interface AdminItemControllerDocs {
                                               "itemType": "PHYSICAL",
                                               "status": "OPEN",
                                               "thumbnailKey": "uploads/items/1/thumbnail/uuid-thumbnail.png",
-                                              "targetQty": 100,
-                                              "fundedQty": 0
+                                              "targetQty": 100
                                             }
                                             """
                             ),
@@ -218,6 +224,79 @@ public interface AdminItemControllerDocs {
             @Parameter(description = "물품 ID", example = "1")
             Long itemId,
             @Valid AdminProjectItemUpdateRequestDto request
+    );
+
+    @Operation(
+            summary = "상품 재고 조정",
+            description = """
+                    상품 재고를 증감량으로 조정합니다. 절대값이 아니라 증감량을 받으므로,
+                    화면을 열어둔 사이 들어온 주문의 차감분을 덮어쓰지 않습니다.
+                    일반 판매(NORMAL) 실물 상품 중 필수 옵션 그룹이 없는 상품만 조정할 수 있습니다.
+                    공동구매는 달성 수량 조정 API를, 필수 옵션 상품은 옵션 값 재고 조정 API를 사용합니다.
+                    """
+    )
+    @RequestBody(
+            required = true,
+            description = "재고 조정 요청",
+            content = @Content(
+                    schema = @Schema(implementation = AdminItemStockAdjustRequestDto.class),
+                    examples = {
+                            @ExampleObject(name = "decrease", value = """
+                                    { "delta": -2 }
+                                    """),
+                            @ExampleObject(name = "increase", value = """
+                                    { "delta": 5 }
+                                    """)
+                    }
+            )
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "성공 — 조정 후 재고를 돌려준다",
+                    content = @Content(schema = @Schema(implementation = ApiResult.class))
+            ),
+            @ApiResponse(responseCode = "404", description = "요청한 리소스를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "재고를 조정할 수 없는 상품이거나, 조정 결과가 0보다 작음"),
+            @ApiResponse(responseCode = "422", description = "요청 값 검증 실패 (delta 누락 또는 0)")
+    })
+    ResponseEntity<ApiResult<AdminItemStockResponseDto>> adjustStock(
+            @Parameter(description = "물품 ID", example = "1")
+            Long itemId,
+            @Valid AdminItemStockAdjustRequestDto request
+    );
+
+    @Operation(
+            summary = "공동구매 달성 수량 조정",
+            description = """
+                    공동구매(GROUPBUY) 상품의 달성 수량을 증감량으로 조정합니다.
+                    사이트 주문은 입금 확인 시 자동으로 반영되므로, 현장 결제분처럼 사이트 밖에서 받은 수량을 반영할 때 사용합니다.
+                    """
+    )
+    @RequestBody(
+            required = true,
+            description = "달성 수량 조정 요청",
+            content = @Content(
+                    schema = @Schema(implementation = AdminItemFundedQtyAdjustRequestDto.class),
+                    examples = @ExampleObject(name = "increase", value = """
+                            { "delta": 10 }
+                            """)
+            )
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "성공 — 조정 후 달성 수량을 돌려준다",
+                    content = @Content(schema = @Schema(implementation = ApiResult.class))
+            ),
+            @ApiResponse(responseCode = "404", description = "요청한 리소스를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "공동구매 상품이 아니거나, 조정 결과가 0보다 작음"),
+            @ApiResponse(responseCode = "422", description = "요청 값 검증 실패 (delta 누락 또는 0)")
+    })
+    ResponseEntity<ApiResult<AdminItemFundedQtyResponseDto>> adjustFundedQty(
+            @Parameter(description = "물품 ID", example = "1")
+            Long itemId,
+            @Valid AdminItemFundedQtyAdjustRequestDto request
     );
 
     @Operation(

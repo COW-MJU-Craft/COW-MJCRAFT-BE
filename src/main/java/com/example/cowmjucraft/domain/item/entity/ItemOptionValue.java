@@ -48,10 +48,10 @@ public class ItemOptionValue extends BaseTimeEntity {
         this.sortOrder = sortOrder;
     }
 
-    public void update(String name, int additionalPrice, Integer stockQty, int sortOrder) {
+    /** 재고는 여기서 바꾸지 않는다 — 재고 조정 API({@code AdminItemStockService})만 재고를 쓴다. */
+    public void update(String name, int additionalPrice, int sortOrder) {
         this.name = name;
         this.additionalPrice = additionalPrice;
-        this.stockQty = stockQty;
         this.sortOrder = sortOrder;
     }
 

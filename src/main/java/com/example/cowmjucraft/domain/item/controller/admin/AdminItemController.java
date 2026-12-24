@@ -1,17 +1,22 @@
 package com.example.cowmjucraft.domain.item.controller.admin;
 
+import com.example.cowmjucraft.domain.item.dto.request.AdminItemFundedQtyAdjustRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemImageCreateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemImageOrderPatchRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemPresignPutBatchRequestDto;
+import com.example.cowmjucraft.domain.item.dto.request.AdminItemStockAdjustRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminProjectItemCreateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminProjectItemUpdateRequestDto;
+import com.example.cowmjucraft.domain.item.dto.response.AdminItemFundedQtyResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminItemImageOrderPatchResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminItemPresignPutBatchResponseDto;
+import com.example.cowmjucraft.domain.item.dto.response.AdminItemStockResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminProjectItemDetailResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminProjectItemResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.ProjectItemImageResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.ProjectItemJournalPresignGetResponseDto;
 import com.example.cowmjucraft.domain.item.service.AdminItemService;
+import com.example.cowmjucraft.domain.item.service.AdminItemStockService;
 import com.example.cowmjucraft.global.response.ApiResponse;
 import com.example.cowmjucraft.global.response.ApiResult;
 import com.example.cowmjucraft.global.response.type.SuccessType;
@@ -35,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminItemController implements AdminItemControllerDocs {
 
     private final AdminItemService adminItemService;
+    private final AdminItemStockService adminItemStockService;
 
     @PostMapping("/projects/{projectId}/items")
     @Override
@@ -68,6 +74,24 @@ public class AdminItemController implements AdminItemControllerDocs {
             @Valid @RequestBody AdminProjectItemUpdateRequestDto request
     ) {
         return ApiResponse.of(SuccessType.SUCCESS, adminItemService.update(itemId, request));
+    }
+
+    @PatchMapping("/items/{itemId}/stock")
+    @Override
+    public ResponseEntity<ApiResult<AdminItemStockResponseDto>> adjustStock(
+            @PathVariable Long itemId,
+            @Valid @RequestBody AdminItemStockAdjustRequestDto request
+    ) {
+        return ApiResponse.of(SuccessType.SUCCESS, adminItemStockService.adjustStock(itemId, request));
+    }
+
+    @PatchMapping("/items/{itemId}/funded-qty")
+    @Override
+    public ResponseEntity<ApiResult<AdminItemFundedQtyResponseDto>> adjustFundedQty(
+            @PathVariable Long itemId,
+            @Valid @RequestBody AdminItemFundedQtyAdjustRequestDto request
+    ) {
+        return ApiResponse.of(SuccessType.SUCCESS, adminItemStockService.adjustFundedQty(itemId, request));
     }
 
     @PostMapping("/items/{itemId}/thumbnail/presign-put")

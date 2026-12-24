@@ -40,6 +40,7 @@ public class AdminProjectOrderService {
     private final OrderItemRepository orderItemRepository;
     private final AdminOrderListAssembler adminOrderListAssembler;
     private final AdminOrderPaymentService adminOrderPaymentService;
+    private final OrderStockService orderStockService;
 
     @Transactional(readOnly = true)
     public List<AdminOrderListItemResponseDto> getOrders(
@@ -93,6 +94,8 @@ public class AdminProjectOrderService {
         OrderStatusTransitionPolicy.validate(currentStatus, nextStatus);
 
         if (currentStatus == OrderStatus.PENDING_DEPOSIT) {
+            // 주문마다 따로 잠그면 주문 간 락 순서가 어긋나 교착이 생길 수 있다 — 대상 전체를 먼저 정렬해 잠근다.
+            orderStockService.lockStockRows(orderIds);
             for (Order order : orders) {
                 adminOrderPaymentService.confirmPaid(order.getId());
             }

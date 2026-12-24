@@ -126,7 +126,7 @@ public class AdminItemOptionService {
             throw new ItemException(ItemErrorType.SORT_ORDER_CONFLICT, "groupId=" + groupId);
         }
 
-        value.update(request.name(), request.additionalPrice(), request.stockQty(), request.sortOrder());
+        value.update(request.name(), request.additionalPrice(), request.sortOrder());
         return toValueResponse(value);
     }
 
@@ -155,7 +155,8 @@ public class AdminItemOptionService {
     }
 
     private ItemOptionValue findValue(ItemOptionGroup group, Long valueId) {
-        ItemOptionValue value = itemOptionValueRepository.findById(valueId)
+        // 옵션값 행을 쓰는 경로(수정·삭제)는 잠그고 읽는다 — 락 없이 읽으면 그 사이 커밋된 재고 차감을 덮어쓴다.
+        ItemOptionValue value = itemOptionValueRepository.findByIdForUpdate(valueId)
                 .orElseThrow(() -> new ItemException(ItemErrorType.OPTION_VALUE_NOT_FOUND));
         if (!value.getOptionGroup().getId().equals(group.getId())) {
             throw new ItemException(
