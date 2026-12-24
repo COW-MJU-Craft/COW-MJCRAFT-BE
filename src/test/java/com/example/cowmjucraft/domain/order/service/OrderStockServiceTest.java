@@ -479,6 +479,81 @@ class OrderStockServiceTest {
         assertOrderError(() -> orderStockService.restoreOnCanceled(ORDER_ID), OrderErrorType.ORDER_ITEMS_EMPTY);
     }
 
+    // ---- 환불 완료: 복구 ----
+
+    @Test
+    void restoreOnRefunded_일반상품_상품재고와고른옵션값재고를되돌린다() {
+        // given
+        ProjectItem item = normalItem(1L, 98);
+        ItemOptionValue engraving = optionValue(item, 200L, 8);
+        OrderItem orderItem = orderItem(item, 2);
+        givenOrderItems(orderItem);
+        givenOptions(new OrderItemOption(orderItem, engraving, "각인", "추가", 500));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+        when(itemOptionValueRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(engraving));
+
+        // when
+        orderStockService.restoreOnRefunded(ORDER_ID, true);
+
+        // then
+        assertThat(item.getStockQty()).isEqualTo(100);
+        assertThat(engraving.getStockQty()).isEqualTo(10);
+    }
+
+    @Test
+    void restoreOnRefunded_공동구매_입금확인때늘린달성수량을줄인다() {
+        // given
+        ProjectItem item = groupbuyItem(1L, 100, 40);
+        givenOrderItems(orderItem(item, 3));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+
+        // when
+        orderStockService.restoreOnRefunded(ORDER_ID, true);
+
+        // then
+        assertThat(item.getFundedQty()).isEqualTo(37);
+        assertThat(item.getStockQty()).isNull();
+    }
+
+    @Test
+    void restoreOnRefunded_공동구매달성수량이주문수량보다적으면_0에서멈춘다() {
+        // given — 관리자가 달성 수량을 손으로 낮춰 두었다
+        ProjectItem item = groupbuyItem(1L, 100, 2);
+        givenOrderItems(orderItem(item, 3));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(item));
+
+        // when
+        orderStockService.restoreOnRefunded(ORDER_ID, true);
+
+        // then
+        assertThat(item.getFundedQty()).isZero();
+    }
+
+    @Test
+    void restoreOnRefunded_재고차감기록이없는주문_일반재고는그대로두고달성수량만줄인다() {
+        // given
+        ProjectItem normal = normalItem(1L, 10);
+        ProjectItem groupbuy = groupbuyItem(2L, 100, 40);
+        givenOrderItems(orderItem(normal, 3), orderItem(groupbuy, 3));
+        when(projectItemRepository.findAllByIdInForUpdate(any())).thenReturn(List.of(normal, groupbuy));
+
+        // when
+        orderStockService.restoreOnRefunded(ORDER_ID, false);
+
+        // then
+        assertThat(normal.getStockQty()).isEqualTo(10);
+        assertThat(groupbuy.getFundedQty()).isEqualTo(37);
+    }
+
+    @Test
+    void restoreOnRefunded_주문항목없음_ORDER_ITEMS_EMPTY() {
+        // given
+        when(orderItemRepository.findAllByOrderIdOrderByProjectItemIdAsc(ORDER_ID)).thenReturn(List.of());
+
+        // when & then
+        assertOrderError(() -> orderStockService.restoreOnRefunded(ORDER_ID, true), OrderErrorType.ORDER_ITEMS_EMPTY);
+    }
+
     // ---- 일괄 처리용 잠금 ----
 
     @Test
