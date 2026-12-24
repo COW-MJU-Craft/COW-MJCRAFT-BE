@@ -37,7 +37,8 @@ public class AdminOrderBuyerEmailService {
 
     @Transactional
     public void correctBuyerEmail(Long orderId, String rawEmail) {
-        Order order = orderRepository.findById(orderId)
+        // 메일 대기열의 버전 계산이 주문 행 락에 의존한다 — 다른 상태 변경 서비스와 같은 방식으로 잠근다.
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new OrderException(OrderErrorType.ORDER_NOT_FOUND, "orderId=" + orderId));
         OrderBuyer buyer = orderBuyerRepository.findById(orderId)
                 .orElseThrow(() -> new OrderException(OrderErrorType.BUYER_NOT_FOUND));

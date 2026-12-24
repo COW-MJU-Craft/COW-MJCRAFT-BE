@@ -1,13 +1,26 @@
 package com.example.cowmjucraft.domain.order.repository;
 
 import com.example.cowmjucraft.domain.order.entity.MailOutbox;
+import com.example.cowmjucraft.domain.order.entity.MailOutboxEventType;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface MailOutboxRepository extends JpaRepository<MailOutbox, Long> {
+
+    /** 같은 주문·같은 종류로 적재된 메일의 가장 큰 버전. 적재된 적이 없으면 비어 있다. */
+    @Query("""
+            select max(o.aggregateVersion)
+            from MailOutbox o
+            where o.eventType = :eventType and o.aggregateId = :aggregateId
+            """)
+    Optional<Long> findMaxAggregateVersion(
+            @Param("eventType") MailOutboxEventType eventType,
+            @Param("aggregateId") Long aggregateId
+    );
 
     @Query(value = """
             SELECT *

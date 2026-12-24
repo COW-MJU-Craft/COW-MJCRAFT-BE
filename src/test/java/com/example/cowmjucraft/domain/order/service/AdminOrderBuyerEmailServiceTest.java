@@ -74,7 +74,7 @@ class AdminOrderBuyerEmailServiceTest {
         Order order = order(wrongCustomer);
         OrderBuyer buyer = buyer();
 
-        given(orderRepository.findById(ORDER_ID)).willReturn(Optional.of(order));
+        given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
         given(orderBuyerRepository.findById(ORDER_ID)).willReturn(Optional.of(buyer));
         given(customerAccountService.findForOrder(eq(CORRECTED_EMAIL), any())).willReturn(Optional.of(correctedCustomer));
         given(orderLookupLinkBuilder.build(any())).willReturn("https://example.com/lookup#orderNo=test");
@@ -103,7 +103,7 @@ class AdminOrderBuyerEmailServiceTest {
         Order order = order(new Customer(WRONG_EMAIL));
         OrderBuyer buyer = buyer();
 
-        given(orderRepository.findById(ORDER_ID)).willReturn(Optional.of(order));
+        given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
         given(orderBuyerRepository.findById(ORDER_ID)).willReturn(Optional.of(buyer));
         given(customerAccountService.findForOrder(eq(CORRECTED_EMAIL), any())).willReturn(Optional.empty());
         given(orderLookupLinkBuilder.build(any())).willReturn("https://example.com/lookup#orderNo=test");
@@ -123,7 +123,7 @@ class AdminOrderBuyerEmailServiceTest {
     @Test
     void correctBuyerEmail_주문없음_ORDER_NOT_FOUND() {
         // given
-        given(orderRepository.findById(ORDER_ID)).willReturn(Optional.empty());
+        given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.empty());
 
         // when & then
         assertThatThrownBy(() -> adminOrderBuyerEmailService.correctBuyerEmail(ORDER_ID, CORRECTED_EMAIL))
@@ -135,7 +135,7 @@ class AdminOrderBuyerEmailServiceTest {
     @Test
     void correctBuyerEmail_주문자정보없음_BUYER_NOT_FOUND() {
         // given
-        given(orderRepository.findById(ORDER_ID)).willReturn(Optional.of(order(new Customer(WRONG_EMAIL))));
+        given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order(new Customer(WRONG_EMAIL))));
         given(orderBuyerRepository.findById(ORDER_ID)).willReturn(Optional.empty());
 
         // when & then
