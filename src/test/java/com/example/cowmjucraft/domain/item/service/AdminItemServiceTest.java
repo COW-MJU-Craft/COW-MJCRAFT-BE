@@ -298,6 +298,21 @@ class AdminItemServiceTest {
         // then
         assertThat(response.id()).isEqualTo(1L);
         assertThat(response.name()).isEqualTo("상품");
+        assertThat(response.saleTypeChangeable()).isTrue();
+    }
+
+    @Test
+    void getItem_주문이있는상품_판매유형변경불가로응답한다() {
+        // given
+        ProjectItem item = item(1L);
+        when(projectItemRepository.findById(1L)).thenReturn(Optional.of(item));
+        when(orderItemRepository.existsByProjectItemId(1L)).thenReturn(true);
+
+        // when
+        AdminProjectItemDetailResponseDto response = adminItemService.getItem(1L);
+
+        // then
+        assertThat(response.saleTypeChangeable()).isFalse();
     }
 
     @Test
