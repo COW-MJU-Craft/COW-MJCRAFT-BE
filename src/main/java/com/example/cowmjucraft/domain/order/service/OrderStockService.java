@@ -34,8 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p><b>수량이 바뀌는 시점</b>
  * <ul>
- *   <li>재고(상품·옵션값): 주문 생성 때 줄이고, 입금 전 취소 때 되돌린다.</li>
- *   <li>공동구매 달성 수량: 입금 확인 때 늘린다.</li>
+ *   <li>재고(상품·옵션값): 주문 생성 때 줄이고, 입금 전 취소나 환불 완료 때 되돌린다.</li>
+ *   <li>공동구매 달성 수량: 입금 확인 때 늘리고, 환불 완료 때 줄인다.</li>
  * </ul>
  *
  * <p><b>잠금 조회는 그 트랜잭션에서 해당 행의 첫 조회여야 한다</b> — 이미 영속성 컨텍스트에 올라온
@@ -174,6 +174,35 @@ public class OrderStockService {
                     orderLines.optionValues(orderItem),
                     orderItem.getQuantity()
             );
+        }
+    }
+
+    /**
+     * 환불 완료 시점의 수량 복구. 일반 재고는 차감했던 자리에 되돌리고, 공동구매 달성 수량은 입금 확인 때
+     * 늘린 만큼 줄인다(0 아래로는 내려가지 않는다).
+     *
+     * <p>호출자는 주문을 잠근 뒤 환불 완료로 전이할 때 한 번만 호출한다.
+     *
+     * @param stockDeducted 이 주문이 재고를 차감한 적이 있는지({@code stockDeductedAt != null})
+     */
+    @Transactional
+    public void restoreOnRefunded(Long orderId, boolean stockDeducted) {
+        OrderLines orderLines = loadAndLock(orderId);
+        for (OrderItem orderItem : orderLines.orderItems()) {
+            ProjectItem projectItem = orderLines.projectItem(orderItem);
+            if (stockDeducted) {
+                restoreNormalStock(
+                        projectItem,
+                        orderLines.usesProductStock(projectItem),
+                        orderLines.optionValues(orderItem),
+                        orderItem.getQuantity()
+                );
+            }
+            if (projectItem.getSaleType() == ItemSaleType.GROUPBUY) {
+                int fundedQty = projectItem.getFundedQty() == null ? 0 : projectItem.getFundedQty();
+                // 관리자가 달성 수량을 손으로 낮춰 둔 경우에도 음수가 되지 않게 한다.
+                projectItem.updateFundedQty(Math.max(0, fundedQty - orderItem.getQuantity()));
+            }
         }
     }
 

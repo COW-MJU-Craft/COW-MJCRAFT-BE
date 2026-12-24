@@ -17,6 +17,7 @@ import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.repository.OrderRepository;
 import com.example.cowmjucraft.domain.order.service.AdminOrderPaymentService;
 import com.example.cowmjucraft.domain.order.service.AdminOrderQueryService;
+import com.example.cowmjucraft.domain.order.service.AdminOrderRefundService;
 import com.example.cowmjucraft.domain.order.service.AdminProjectOrderService;
 import com.example.cowmjucraft.domain.project.entity.Project;
 import com.example.cowmjucraft.support.StockTestFixtures;
@@ -43,7 +44,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * 이슈 #215·#213 — 재고를 건드리는 쓰기 경로가 실제 MySQL에서 서로의 변경을 덮어쓰거나 교착에 빠지지 않고,
+ * 이슈 #215·#213·#214 — 재고를 건드리는 쓰기 경로가 실제 MySQL에서 서로의 변경을 덮어쓰거나 교착에 빠지지 않고,
  * 동시에 들어온 주문이 재고를 넘겨 받지 않는지 확인한다.
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -76,6 +77,8 @@ class StockConcurrencyTest {
     private AdminProjectOrderService adminProjectOrderService;
     @Autowired
     private AdminOrderQueryService adminOrderQueryService;
+    @Autowired
+    private AdminOrderRefundService adminOrderRefundService;
     @Autowired
     private OrderRepository orderRepository;
     @Autowired
@@ -215,6 +218,28 @@ class StockConcurrencyTest {
                 assertThat(fixtures.stock(item)).isEqualTo(7);
             }
         }
+    }
+
+    @Test
+    void confirmRefund_같은주문의환불완료가동시에여러번들어와도_재고는한번만돌아온다() throws Exception {
+        // given — 재고 10에서 3개 주문이 결제된 뒤 환불 요청됐다. 공동구매 상품도 2개 담겨 있다.
+        Project project = fixtures.project();
+        ProjectItem item = fixtures.normalItem(project, 10);
+        ProjectItem groupbuy = fixtures.groupbuyItem(project, 100);
+        adminOrderPaymentService.confirmPaid(fixtures.order(fixtures.line(groupbuy, 5)));
+        Long orderId = fixtures.order(fixtures.line(item, 3), fixtures.line(groupbuy, 2));
+        adminOrderPaymentService.confirmPaid(orderId);
+        adminOrderQueryService.cancelOrder(orderId, "환불 요청");
+        assertThat(fixtures.stock(item)).isEqualTo(7);
+        assertThat(fixtures.funded(groupbuy)).isEqualTo(7);
+
+        // when — 관리자가 환불 완료 버튼을 여러 번 눌렀다
+        List<Throwable> failures = runConcurrently(5, index -> () -> adminOrderRefundService.confirmRefund(orderId));
+
+        // then — 한 번만 성공하고, 재고는 13이 아니라 10이다
+        assertThat(failures).hasSize(4).allSatisfy(failure -> assertThat(failure).isInstanceOf(OrderException.class));
+        assertThat(fixtures.stock(item)).isEqualTo(10);
+        assertThat(fixtures.funded(groupbuy)).isEqualTo(5);
     }
 
     @Test
