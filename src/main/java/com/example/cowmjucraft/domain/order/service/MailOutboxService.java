@@ -10,11 +10,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 메일 대기열 적재와 발송 상태 관리.
+ *
+ * <p>적재 버전은 "같은 주문·같은 종류의 현재 최대 버전 + 1"로 매긴다. 두 요청이 동시에 계산하면
+ * 같은 값이 나와 유니크 제약에 걸리므로, 적재하는 쪽은 반드시 해당 주문 행을 잠근
+ * ({@code OrderRepository.findByIdForUpdate}) 트랜잭션 안에서 호출해야 한다.
+ * 주문 생성은 아직 다른 트랜잭션이 볼 수 없는 새 주문이라 예외다.
+ */
 @Service
 @RequiredArgsConstructor
 public class MailOutboxService {
 
-    private static final long INITIAL_AGGREGATE_VERSION = 1L;
     private static final int MAX_ERROR_LENGTH = 1000;
 
     private final MailOutboxRepository mailOutboxRepository;
@@ -87,10 +94,11 @@ public class MailOutboxService {
             LocalDateTime depositDeadline
     ) {
         LocalDateTime now = LocalDateTime.now();
+        long nextVersion = mailOutboxRepository.findMaxAggregateVersion(eventType, orderId).orElse(0L) + 1;
         mailOutboxRepository.save(new MailOutbox(
                 eventType,
                 orderId,
-                INITIAL_AGGREGATE_VERSION,
+                nextVersion,
                 recipient,
                 buyerName,
                 orderNo,
