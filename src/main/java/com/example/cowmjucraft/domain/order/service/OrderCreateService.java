@@ -55,6 +55,7 @@ public class OrderCreateService {
     private final PasswordPolicy passwordPolicy;
     private final ProjectRepository projectRepository;
     private final OrderPricingService orderPricingService;
+    private final OrderStockService orderStockService;
     private final CustomerAccountService customerAccountService;
     private final OrderNoGenerator orderNoGenerator;
     private final OrderLookupLinkBuilder orderLookupLinkBuilder;
@@ -85,6 +86,10 @@ public class OrderCreateService {
         }
 
         OrderCreateFulfillmentRequestDto fulfillment = request.fulfillment();
+        // 상품·옵션값을 먼저 잠근다. 가격 계산이 읽는 재고가 잠긴 뒤의 최신 값이어야
+        // 동시에 들어온 주문끼리 같은 재고를 두 번 팔지 않는다.
+        // 락 순서: 상품 → 옵션값 → 프로젝트 (OrderStockService 참고)
+        orderStockService.lockForNewOrder(request.items());
         OrderPricingService.PriceQuote quote = orderPricingService.calculate(request.items(), fulfillment.method());
         List<OrderPricingService.PriceLine> lines = quote.lines();
 
@@ -127,6 +132,10 @@ public class OrderCreateService {
                 cancelRiskAgreed,
                 now
         );
+
+        // 재고는 주문을 넣는 순간 잡는다. 입금 전 취소되면 되돌린다.
+        orderStockService.deductOnOrderCreated(lines);
+        order.updateStockDeductedAt(now);
 
         Order savedOrder = orderRepository.save(order);
 

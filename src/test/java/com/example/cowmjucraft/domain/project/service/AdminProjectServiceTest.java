@@ -94,7 +94,7 @@ class AdminProjectServiceTest {
         Project project = project(1L);
         ProjectItem item = projectItem(project, 10L);
         given(projectRepository.findById(1L)).willReturn(Optional.of(project));
-        given(projectItemRepository.findByProjectId(1L)).willReturn(List.of(item));
+        given(projectItemRepository.findAllByProjectIdForUpdate(1L)).willReturn(List.of(item));
 
         // when
         adminProjectService.delete(1L);
@@ -116,7 +116,7 @@ class AdminProjectServiceTest {
         // when & then — soft delete된 프로젝트는 admin 단건 접근에서도 NOT_FOUND로 숨긴다.
         assertThatThrownBy(() -> adminProjectService.delete(1L))
                 .isInstanceOf(ProjectException.class);
-        verify(projectItemRepository, never()).findByProjectId(any());
+        verify(projectItemRepository, never()).findAllByProjectIdForUpdate(any());
     }
 
     @Test

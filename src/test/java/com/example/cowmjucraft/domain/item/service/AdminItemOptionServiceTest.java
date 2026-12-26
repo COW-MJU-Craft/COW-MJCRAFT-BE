@@ -150,6 +150,49 @@ class AdminItemOptionServiceTest {
     }
 
     @Test
+    void updateOptionValue_이름과추가금액만바뀌고_재고는그대로다() {
+        // given — 주문으로 재고가 10에서 7까지 줄어든 옵션 값
+        ProjectItem item = item(1L);
+        ItemOptionGroup group = optionGroup(item, 10L, "색상", 0);
+        ItemOptionValue value = optionValue(group, 100L, "블랙", 500, 7, 0);
+
+        when(itemOptionGroupRepository.findById(10L)).thenReturn(Optional.of(group));
+        when(itemOptionValueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(value));
+
+        // when
+        AdminItemOptionValueResponseDto response = adminItemOptionService.updateOptionValue(
+                1L,
+                10L,
+                100L,
+                new AdminItemOptionValueUpdateRequestDto("매트 블랙", 800, 0)
+        );
+
+        // then — 수정 요청은 재고를 받지 않으므로 7이 유지된다
+        assertThat(value.getName()).isEqualTo("매트 블랙");
+        assertThat(value.getAdditionalPrice()).isEqualTo(800);
+        assertThat(value.getStockQty()).isEqualTo(7);
+        assertThat(response.stockQty()).isEqualTo(7);
+    }
+
+    @Test
+    void updateOptionValue_이미사용중인정렬순서_ItemException발생() {
+        // given
+        ProjectItem item = item(1L);
+        ItemOptionGroup group = optionGroup(item, 10L, "색상", 0);
+        ItemOptionValue value = optionValue(group, 100L, "블랙", 500, 7, 0);
+
+        when(itemOptionGroupRepository.findById(10L)).thenReturn(Optional.of(group));
+        when(itemOptionValueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(value));
+        when(itemOptionValueRepository.existsByOptionGroupIdAndSortOrder(10L, 1)).thenReturn(true);
+
+        // when & then
+        assertThatThrownBy(() -> adminItemOptionService.updateOptionValue(
+                1L, 10L, 100L, new AdminItemOptionValueUpdateRequestDto("블랙", 500, 1)
+        )).isInstanceOf(ItemException.class);
+        assertThat(value.getSortOrder()).isZero();
+    }
+
+    @Test
     void deleteOptionValue_다른그룹의값_ItemException발생() {
         // given
         ProjectItem item = item(1L);
@@ -158,7 +201,7 @@ class AdminItemOptionServiceTest {
         ItemOptionValue value = optionValue(otherGroup, 100L, "블랙", 500, 10, 0);
 
         when(itemOptionGroupRepository.findById(10L)).thenReturn(Optional.of(group));
-        when(itemOptionValueRepository.findById(100L)).thenReturn(Optional.of(value));
+        when(itemOptionValueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(value));
 
         // when & then
         assertThatThrownBy(() -> adminItemOptionService.deleteOptionValue(1L, 10L, 100L))
@@ -173,7 +216,7 @@ class AdminItemOptionServiceTest {
         ItemOptionValue value = optionValue(group, 100L, "블랙", 500, 10, 0);
 
         when(itemOptionGroupRepository.findById(10L)).thenReturn(Optional.of(group));
-        when(itemOptionValueRepository.findById(100L)).thenReturn(Optional.of(value));
+        when(itemOptionValueRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(value));
         when(orderItemOptionRepository.existsByOptionValueId(100L)).thenReturn(true);
 
         // when & then

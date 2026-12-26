@@ -70,6 +70,9 @@ public record AdminProjectItemDetailResponseDto(
         @Schema(description = "남은 수량 (GROUPBUY 전용)", example = "60")
         Integer remainingQty,
 
+        @Schema(description = "판매 유형 변경 가능 여부 (주문이 있는 상품은 false)", example = "true")
+        boolean saleTypeChangeable,
+
         @Schema(description = "생성 시각")
         LocalDateTime createdAt,
 

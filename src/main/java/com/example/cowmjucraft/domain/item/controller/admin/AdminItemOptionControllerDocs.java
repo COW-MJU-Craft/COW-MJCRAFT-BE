@@ -3,9 +3,11 @@ package com.example.cowmjucraft.domain.item.controller.admin;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionGroupCreateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionGroupUpdateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionValueCreateRequestDto;
+import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionValueStockAdjustRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionValueUpdateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminItemOptionGroupResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminItemOptionValueResponseDto;
+import com.example.cowmjucraft.domain.item.dto.response.AdminItemOptionValueStockResponseDto;
 import com.example.cowmjucraft.global.response.ApiResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -178,7 +180,7 @@ public interface AdminItemOptionControllerDocs {
 
     @Operation(
             summary = "상품 옵션 값 수정",
-            description = "옵션 값 이름, 추가 금액, 재고, 정렬 순서를 수정합니다."
+            description = "옵션 값 이름, 추가 금액, 정렬 순서를 수정합니다. 재고는 옵션 값 재고 조정 API로 바꿉니다."
     )
     @RequestBody(
             required = true,
@@ -191,7 +193,6 @@ public interface AdminItemOptionControllerDocs {
                                     {
                                       "name": "블랙",
                                       "additionalPrice": 500,
-                                      "stockQty": 8,
                                       "sortOrder": 0
                                     }
                                     """
@@ -216,6 +217,53 @@ public interface AdminItemOptionControllerDocs {
             @Parameter(description = "옵션 값 ID", example = "1")
             Long valueId,
             @Valid AdminItemOptionValueUpdateRequestDto request
+    );
+
+    @Operation(
+            summary = "상품 옵션 값 재고 조정",
+            description = """
+                    옵션 값 재고를 조정합니다. delta와 unlimited 중 하나만 보냅니다.
+                    - delta: 수량이 지정된 옵션 값의 재고를 증감합니다. 무제한 상태에서는 쓸 수 없습니다.
+                    - unlimited=true: 무제한으로 전환합니다.
+                    - unlimited=false: 수량 지정으로 전환합니다. 재고는 0에서 시작하며 이후 delta로 채웁니다.
+                    """
+    )
+    @RequestBody(
+            required = true,
+            description = "옵션 값 재고 조정 요청",
+            content = @Content(
+                    schema = @Schema(implementation = AdminItemOptionValueStockAdjustRequestDto.class),
+                    examples = {
+                            @ExampleObject(name = "delta", value = """
+                                    { "delta": 5 }
+                                    """),
+                            @ExampleObject(name = "to-unlimited", value = """
+                                    { "unlimited": true }
+                                    """),
+                            @ExampleObject(name = "to-limited", value = """
+                                    { "unlimited": false }
+                                    """)
+                    }
+            )
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "성공 — 조정 후 재고를 돌려준다 (null이면 무제한)",
+                    content = @Content(schema = @Schema(implementation = ApiResult.class))
+            ),
+            @ApiResponse(responseCode = "404", description = "요청한 리소스를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "무제한 옵션 값에 delta를 보냈거나, 조정 결과가 0보다 작거나, 상품·그룹 소속이 맞지 않음"),
+            @ApiResponse(responseCode = "422", description = "요청 값 검증 실패 (delta와 unlimited를 둘 다 보냈거나 둘 다 없음, delta가 0)")
+    })
+    ResponseEntity<ApiResult<AdminItemOptionValueStockResponseDto>> adjustOptionValueStock(
+            @Parameter(description = "상품 ID", example = "1")
+            Long itemId,
+            @Parameter(description = "옵션 그룹 ID", example = "1")
+            Long groupId,
+            @Parameter(description = "옵션 값 ID", example = "1")
+            Long valueId,
+            @Valid AdminItemOptionValueStockAdjustRequestDto request
     );
 
     @Operation(

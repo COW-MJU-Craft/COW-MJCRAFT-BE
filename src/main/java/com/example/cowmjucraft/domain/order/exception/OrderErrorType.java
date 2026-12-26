@@ -26,7 +26,6 @@ public enum OrderErrorType implements ErrorCode {
     DUPLICATED_LOOKUP_ID(409, "이미 사용 중인 조회 아이디입니다."),
     ITEM_NOT_AVAILABLE(409, "판매 중인 상품만 주문할 수 있습니다."),
     INSUFFICIENT_STOCK(409, "재고가 부족하여 주문할 수 없습니다."),
-    ALREADY_STOCK_DEDUCTED(409, "이미 재고 차감이 완료된 주문입니다."),
     STOCK_INFO_MISSING(409, "상품 재고 정보가 없어 결제를 진행할 수 없습니다."),
     INVALID_STATUS_TRANSITION(409, "주문 상태 전이가 허용되지 않습니다."),
     ORDER_STATUS_MISMATCH(409, "선택한 주문들의 현재 상태가 서로 다릅니다."),

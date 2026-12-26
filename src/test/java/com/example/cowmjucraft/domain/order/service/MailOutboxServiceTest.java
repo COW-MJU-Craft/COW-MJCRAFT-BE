@@ -59,6 +59,55 @@ class MailOutboxServiceTest {
     }
 
     @Test
+    void enqueueOrderViewLink_같은주문같은종류가이미있으면_최대버전다음값으로저장() {
+        // given — 주문 생성 때 1, 이메일 정정으로 2까지 적재된 주문
+        when(mailOutboxRepository.findMaxAggregateVersion(MailOutboxEventType.ORDER_VIEW_LINK, 10L))
+                .thenReturn(Optional.of(2L));
+
+        // when
+        mailOutboxService.enqueueOrderViewLink(
+                10L,
+                "corrected@example.com",
+                "홍길동",
+                "ORD-001",
+                "https://example.com/lookup#orderNo=ORD-001",
+                LocalDateTime.of(2026, 7, 15, 23, 59)
+        );
+
+        // then
+        ArgumentCaptor<MailOutbox> captor = ArgumentCaptor.forClass(MailOutbox.class);
+        verify(mailOutboxRepository).save(captor.capture());
+        assertThat(captor.getValue().getAggregateVersion()).isEqualTo(3L);
+        assertThat(captor.getValue().getRecipient()).isEqualTo("corrected@example.com");
+    }
+
+    @Test
+    void enqueueStatusMail_종류별로버전을따로조회한다() {
+        // given — 안내 메일은 2까지 있지만 환불 완료 메일은 처음이다
+        LocalDateTime now = LocalDateTime.of(2026, 7, 14, 12, 0);
+        when(mailOutboxRepository.findMaxAggregateVersion(MailOutboxEventType.REFUNDED, 10L))
+                .thenReturn(Optional.empty());
+
+        // when
+        mailOutboxService.enqueueStatusMail(
+                MailOutboxEventType.REFUNDED,
+                10L,
+                "buyer@example.com",
+                "홍길동",
+                "ORD-001",
+                "https://example.com/lookup#orderNo=ORD-001",
+                null,
+                now
+        );
+
+        // then
+        ArgumentCaptor<MailOutbox> captor = ArgumentCaptor.forClass(MailOutbox.class);
+        verify(mailOutboxRepository).save(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo(MailOutboxEventType.REFUNDED);
+        assertThat(captor.getValue().getAggregateVersion()).isEqualTo(1L);
+    }
+
+    @Test
     void claimBatch_발송대기건존재_선점토큰과시도횟수설정() {
         // given
         LocalDateTime now = LocalDateTime.of(2026, 7, 14, 12, 0);

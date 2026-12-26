@@ -4,6 +4,7 @@ import com.example.cowmjucraft.domain.order.dto.response.AdminOrderListItemRespo
 import com.example.cowmjucraft.domain.order.entity.MailOutboxEventType;
 import com.example.cowmjucraft.domain.customer.entity.Customer;
 import com.example.cowmjucraft.domain.order.entity.Order;
+import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.entity.OrderBuyer;
 import com.example.cowmjucraft.domain.order.entity.OrderBuyerType;
 import com.example.cowmjucraft.domain.order.entity.OrderFulfillmentMethod;
@@ -24,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static com.example.cowmjucraft.domain.order.OrderTestFixtures.project;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -46,6 +49,8 @@ class AdminOrderQueryServiceTest {
     private OrderLookupLinkBuilder orderLookupLinkBuilder;
     @Mock
     private MailOutboxService mailOutboxService;
+    @Mock
+    private OrderStockService orderStockService;
 
     private AdminOrderQueryService adminOrderQueryService;
 
@@ -62,7 +67,8 @@ class AdminOrderQueryServiceTest {
                 ),
                 orderDetailQueryService,
                 orderLookupLinkBuilder,
-                mailOutboxService
+                mailOutboxService,
+                orderStockService
         );
     }
 
@@ -107,6 +113,64 @@ class AdminOrderQueryServiceTest {
                 eq("단순 변심"),
                 any()
         );
+    }
+
+    @Test
+    void cancelOrder_재고를차감한입금대기주문_재고를되돌린다() {
+        // given — 주문 생성 때 재고를 줄인 주문
+        Order order = order(OrderStatus.PENDING_DEPOSIT);
+        order.updateStockDeductedAt(LocalDateTime.now());
+        prepare(order);
+
+        // when
+        adminOrderQueryService.cancelOrder(10L, "단순 변심");
+
+        // then
+        verify(orderStockService).restoreOnCanceled(10L);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
+    }
+
+    @Test
+    void cancelOrder_차감전에만들어진입금대기주문_되돌릴재고가없으므로복구하지않는다() {
+        // given — stockDeductedAt이 비어 있다
+        Order order = order(OrderStatus.PENDING_DEPOSIT);
+        prepare(order);
+
+        // when
+        adminOrderQueryService.cancelOrder(10L, "단순 변심");
+
+        // then
+        verifyNoInteractions(orderStockService);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
+    }
+
+    @Test
+    void cancelOrder_결제완료주문의환불요청_아직환불전이라재고를되돌리지않는다() {
+        // given
+        Order order = order(OrderStatus.PAID);
+        order.updateStockDeductedAt(LocalDateTime.now());
+        prepare(order);
+
+        // when
+        adminOrderQueryService.cancelOrder(10L, "환불 요청");
+
+        // then — 재고 복구는 환불 완료 때 한다
+        verifyNoInteractions(orderStockService);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REFUND_REQUESTED);
+    }
+
+    @Test
+    void cancelOrder_이미취소된주문_OrderException발생하고재고를다시되돌리지않는다() {
+        // given
+        Order order = order(OrderStatus.CANCELED);
+        order.updateStockDeductedAt(LocalDateTime.now());
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
+        when(orderBuyerRepository.findById(10L)).thenReturn(Optional.of(buyer(order)));
+
+        // when & then
+        assertThatThrownBy(() -> adminOrderQueryService.cancelOrder(10L, "다시 취소"))
+                .isInstanceOf(OrderException.class);
+        verifyNoInteractions(orderStockService);
     }
 
     @Test

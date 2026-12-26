@@ -21,6 +21,7 @@ import com.example.cowmjucraft.domain.item.repository.ItemImageRepository;
 import com.example.cowmjucraft.domain.item.repository.ItemOptionGroupRepository;
 import com.example.cowmjucraft.domain.item.repository.ProjectItemRepository;
 import com.example.cowmjucraft.global.cloud.S3PresignFacade;
+import com.example.cowmjucraft.domain.order.repository.OrderItemRepository;
 import com.example.cowmjucraft.domain.project.entity.Project;
 import com.example.cowmjucraft.domain.project.entity.ProjectCategory;
 import com.example.cowmjucraft.domain.project.repository.ProjectRepository;
@@ -46,6 +47,7 @@ public class AdminItemService {
     private final ProjectItemRepository projectItemRepository;
     private final ItemImageRepository itemImageRepository;
     private final ItemOptionGroupRepository itemOptionGroupRepository;
+    private final OrderItemRepository orderItemRepository;
     private final S3PresignFacade s3PresignFacade;
 
     @Transactional
@@ -79,10 +81,16 @@ public class AdminItemService {
 
     @Transactional
     public AdminProjectItemResponseDto update(Long itemId, AdminProjectItemUpdateRequestDto request) {
-        ProjectItem item = projectItemRepository.findById(itemId)
+        // 상품 행을 쓰는 경로는 전부 잠그고 읽는다 — Hibernate는 바뀌지 않은 컬럼(재고 포함)도 UPDATE에 싣기 때문에,
+        // 락 없이 읽으면 그 사이 커밋된 재고 차감을 예전 값으로 덮어쓴다.
+        ProjectItem item = projectItemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new ItemException(ItemErrorType.ITEM_NOT_FOUND));
         if (item.isDeleted()) {
             throw new ItemException(ItemErrorType.ITEM_NOT_FOUND);
+        }
+        // 주문이 있는 상품의 판매 유형을 바꾸면, 취소·환불 때 재고와 달성 수량 중 무엇을 되돌릴지 판단이 틀어진다.
+        if (request.saleType() != item.getSaleType() && orderItemRepository.existsByProjectItemId(itemId)) {
+            throw new ItemException(ItemErrorType.SALE_TYPE_CHANGE_NOT_ALLOWED, "itemId=" + itemId);
         }
 
         NormalizedItemRequest normalized = normalizeUpdate(item.getProject(), item, request);
@@ -156,7 +164,7 @@ public class AdminItemService {
     public void delete(Long itemId) {
         // 물리 삭제 대신 soft delete — 주문 이력(order_items)의 FK RESTRICT에 걸리지 않고,
         // 결제 완료/입금 대기 주문의 상품 내역을 보존한다. S3 객체도 이력 보존을 위해 남긴다.
-        ProjectItem item = projectItemRepository.findById(itemId)
+        ProjectItem item = projectItemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new ItemException(ItemErrorType.ITEM_NOT_FOUND));
         // 이미 삭제된 상품은 존재하지 않는 것으로 취급(admin에게도 숨김).
         if (item.isDeleted()) {
@@ -167,7 +175,7 @@ public class AdminItemService {
 
     @Transactional
     public void deleteThumbnail(Long itemId) {
-        ProjectItem item = projectItemRepository.findById(itemId)
+        ProjectItem item = projectItemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new ItemException(ItemErrorType.ITEM_NOT_FOUND));
         if (item.isDeleted()) {
             throw new ItemException(ItemErrorType.ITEM_NOT_FOUND);
@@ -187,7 +195,7 @@ public class AdminItemService {
 
     @Transactional
     public void deleteJournalFile(Long itemId) {
-        ProjectItem item = projectItemRepository.findById(itemId)
+        ProjectItem item = projectItemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new ItemException(ItemErrorType.ITEM_NOT_FOUND));
         if (item.isDeleted()) {
             throw new ItemException(ItemErrorType.ITEM_NOT_FOUND);
@@ -248,7 +256,8 @@ public class AdminItemService {
                 ))
                 .toList();
 
-        return toAdminDetailResponse(item, imageDtos, urls);
+        boolean saleTypeChangeable = !orderItemRepository.existsByProjectItemId(itemId);
+        return toAdminDetailResponse(item, imageDtos, urls, saleTypeChangeable);
     }
 
     @Transactional
@@ -431,15 +440,22 @@ public class AdminItemService {
         validateDescription(itemType, request.description());
         boolean hasOptionGroups = itemOptionGroupRepository.existsByItemId(item.getId());
         boolean hasRequiredOptionGroups = itemOptionGroupRepository.existsByItemIdAndRequiredTrue(item.getId());
+        // 수량은 요청으로 받지 않는다 — 수정 화면을 열어둔 사이 들어온 차감을 예전 값으로 덮어쓰지 않도록
+        // 현재 값을 그대로 넘기고, 조정은 재고 조정 API(AdminItemStockService)로만 한다.
+        // 판매 유형 전환·필수 옵션 해제로 수량이 새로 필요해지면 0에서 시작한다.
+        Integer currentStockQty = item.getStockQty() == null ? Integer.valueOf(0) : item.getStockQty();
+        Integer currentFundedQty = request.saleType() == ItemSaleType.GROUPBUY && item.getFundedQty() == null
+                ? Integer.valueOf(0)
+                : item.getFundedQty();
         return normalize(
                 itemType,
                 request.price(),
                 request.saleType(),
                 request.thumbnailKey(),
                 request.targetQty(),
-                request.fundedQty(),
+                currentFundedQty,
                 request.journalFileKey(),
-                request.stockQty(),
+                currentStockQty,
                 hasOptionGroups,
                 hasRequiredOptionGroups
         );
@@ -574,7 +590,8 @@ public class AdminItemService {
     private AdminProjectItemDetailResponseDto toAdminDetailResponse(
             ProjectItem item,
             List<ProjectItemImageResponseDto> images,
-            Map<String, String> urls
+            Map<String, String> urls,
+            boolean saleTypeChangeable
     ) {
         GroupbuyInfo info = calculateGroupbuyInfo(item);
         Integer stockQty = item.getSaleType() == ItemSaleType.NORMAL ? item.getStockQty() : null;
@@ -597,6 +614,7 @@ public class AdminItemService {
                 info.fundedQty(),
                 info.achievementRate(),
                 info.remainingQty(),
+                saleTypeChangeable,
                 item.getCreatedAt(),
                 item.getUpdatedAt()
         );

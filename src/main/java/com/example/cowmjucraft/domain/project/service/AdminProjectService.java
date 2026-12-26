@@ -97,7 +97,8 @@ public class AdminProjectService {
 
         LocalDateTime now = LocalDateTime.now();
         project.softDelete(now);
-        projectItemRepository.findByProjectId(projectId).stream()
+        // 상품 행을 통째로 다시 쓰므로, 동시에 들어온 재고 차감을 덮어쓰지 않게 잠그고 읽는다.
+        projectItemRepository.findAllByProjectIdForUpdate(projectId).stream()
                 .filter(item -> !item.isDeleted())
                 .forEach(item -> item.softDelete(now));
     }

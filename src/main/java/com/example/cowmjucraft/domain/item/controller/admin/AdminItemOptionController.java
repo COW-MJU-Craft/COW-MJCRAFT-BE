@@ -3,10 +3,13 @@ package com.example.cowmjucraft.domain.item.controller.admin;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionGroupCreateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionGroupUpdateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionValueCreateRequestDto;
+import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionValueStockAdjustRequestDto;
 import com.example.cowmjucraft.domain.item.dto.request.AdminItemOptionValueUpdateRequestDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminItemOptionGroupResponseDto;
 import com.example.cowmjucraft.domain.item.dto.response.AdminItemOptionValueResponseDto;
+import com.example.cowmjucraft.domain.item.dto.response.AdminItemOptionValueStockResponseDto;
 import com.example.cowmjucraft.domain.item.service.AdminItemOptionService;
+import com.example.cowmjucraft.domain.item.service.AdminItemStockService;
 import com.example.cowmjucraft.global.response.ApiResponse;
 import com.example.cowmjucraft.global.response.ApiResult;
 import com.example.cowmjucraft.global.response.type.SuccessType;
@@ -16,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -29,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminItemOptionController implements AdminItemOptionControllerDocs {
 
     private final AdminItemOptionService adminItemOptionService;
+    private final AdminItemStockService adminItemStockService;
 
     @GetMapping
     @Override
@@ -88,6 +93,20 @@ public class AdminItemOptionController implements AdminItemOptionControllerDocs 
         return ApiResponse.of(
                 SuccessType.SUCCESS,
                 adminItemOptionService.updateOptionValue(itemId, groupId, valueId, request)
+        );
+    }
+
+    @PatchMapping("/{groupId}/values/{valueId}/stock")
+    @Override
+    public ResponseEntity<ApiResult<AdminItemOptionValueStockResponseDto>> adjustOptionValueStock(
+            @PathVariable Long itemId,
+            @PathVariable Long groupId,
+            @PathVariable Long valueId,
+            @Valid @RequestBody AdminItemOptionValueStockAdjustRequestDto request
+    ) {
+        return ApiResponse.of(
+                SuccessType.SUCCESS,
+                adminItemStockService.adjustOptionValueStock(itemId, groupId, valueId, request)
         );
     }
 

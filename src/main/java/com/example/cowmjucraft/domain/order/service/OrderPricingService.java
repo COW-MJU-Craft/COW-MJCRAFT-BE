@@ -73,7 +73,9 @@ public class OrderPricingService {
                     optionGroupsByItemId.getOrDefault(projectItem.getId(), List.of()),
                     selectedOptions
             );
-            validateOrderable(projectItem, selectedOptions, quantity);
+            boolean hasRequiredOptionGroup = optionGroupsByItemId.getOrDefault(projectItem.getId(), List.of()).stream()
+                    .anyMatch(ItemOptionGroup::isRequired);
+            validateOrderable(projectItem, hasRequiredOptionGroup, selectedOptions, quantity);
 
             int unitPrice;
             int lineAmount;
@@ -196,17 +198,25 @@ public class OrderPricingService {
         }
     }
 
-    private void validateOrderable(ProjectItem projectItem, List<ItemOptionValue> selectedOptions, int quantity) {
+    private void validateOrderable(
+            ProjectItem projectItem,
+            boolean hasRequiredOptionGroup,
+            List<ItemOptionValue> selectedOptions,
+            int quantity
+    ) {
         if (projectItem.getStatus() != ItemStatus.OPEN) {
             throw new OrderException(OrderErrorType.ITEM_NOT_AVAILABLE, "projectItemId=" + projectItem.getId());
         }
         if (projectItem.getSaleType() == ItemSaleType.NORMAL) {
-            if (!selectedOptions.isEmpty()) {
-                validateOptionStock(selectedOptions, quantity);
-                return;
-            }
-            Integer stockQty = projectItem.getStockQty();
-            if (stockQty == null || stockQty < quantity) {
+            // 수량이 잡혀 있는 자리는 모두 확인한다 — 고른 옵션값과, 상품 재고를 쓰는 상품이면 상품 재고도.
+            // (실제 차감과 여러 줄 합산 검증은 OrderStockService가 한다.)
+            validateOptionStock(selectedOptions, quantity);
+            if (OrderStockService.usesProductStock(projectItem, hasRequiredOptionGroup)) {
+                if (projectItem.getStockQty() < quantity) {
+                    throw new OrderException(OrderErrorType.INSUFFICIENT_STOCK, "projectItemId=" + projectItem.getId());
+                }
+            } else if (selectedOptions.isEmpty()) {
+                // 옵션도 고르지 않았고 상품 재고도 없으면 팔 수 있는 수량이 없다.
                 throw new OrderException(OrderErrorType.INSUFFICIENT_STOCK, "projectItemId=" + projectItem.getId());
             }
             return;

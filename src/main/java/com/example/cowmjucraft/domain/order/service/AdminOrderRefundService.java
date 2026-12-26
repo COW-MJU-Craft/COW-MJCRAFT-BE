@@ -22,6 +22,7 @@ public class AdminOrderRefundService {
     private final OrderBuyerRepository orderBuyerRepository;
     private final OrderLookupLinkBuilder orderLookupLinkBuilder;
     private final MailOutboxService mailOutboxService;
+    private final OrderStockService orderStockService;
 
     @Transactional
     public AdminOrderStatusResponseDto confirmRefund(Long orderId) {
@@ -29,6 +30,10 @@ public class AdminOrderRefundService {
                 .orElseThrow(() -> new OrderException(OrderErrorType.ORDER_NOT_FOUND, "orderId=" + orderId));
 
         OrderStatusTransitionPolicy.validate(order.getStatus(), OrderStatus.REFUNDED);
+
+        // 환불 요청만으로는 되돌리지 않는다 — 실제로 환불이 끝났을 때 재고와 공동구매 달성 수량을 되돌린다.
+        // 락 순서: 주문(위에서 잠금) → 상품 → 옵션값. 중복 복구는 주문 락과 한 번뿐인 상태 전이가 막는다.
+        orderStockService.restoreOnRefunded(orderId, order.getStockDeductedAt() != null);
 
         LocalDateTime now = LocalDateTime.now();
         order.confirmRefund(now);

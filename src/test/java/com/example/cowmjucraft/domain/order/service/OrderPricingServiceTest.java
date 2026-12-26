@@ -19,6 +19,7 @@ import com.example.cowmjucraft.domain.item.repository.ProjectItemRepository;
 import com.example.cowmjucraft.domain.order.dto.request.OrderCreateItemRequestDto;
 import com.example.cowmjucraft.domain.order.entity.OrderFulfillmentMethod;
 import com.example.cowmjucraft.domain.order.entity.OrderPolicy;
+import com.example.cowmjucraft.domain.order.exception.OrderErrorType;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.repository.OrderPolicyRepository;
 import java.util.List;
@@ -290,8 +291,28 @@ class OrderPricingServiceTest {
     }
 
     @Test
+    void calculate_선택옵션을골라도상품재고가부족하면_OrderException발생() {
+        // given — 상품 재고 1개, 선택 옵션값은 넉넉하다
+        ProjectItem item = item(1L, 12_000, 1);
+        ItemOptionGroup engravingGroup = optionGroup(item, 100L, "각인", false, 0);
+        ItemOptionValue engraving = optionValue(engravingGroup, 1000L, "추가", 500, 50, 0);
+
+        given(projectItemRepository.findAllById(Set.of(1L))).willReturn(List.of(item));
+        given(itemOptionGroupRepository.findByItemIdInOrderBySortOrderAsc(List.of(1L))).willReturn(List.of(engravingGroup));
+        given(itemOptionValueRepository.findAllById(Set.of(1000L))).willReturn(List.of(engraving));
+
+        // when & then — 옵션을 골랐다고 상품 재고 확인을 건너뛰지 않는다
+        assertThatThrownBy(() -> orderPricingService.calculate(
+                List.of(itemRequest(1L, 2, 1000L)),
+                OrderFulfillmentMethod.PICKUP
+        )).isInstanceOf(OrderException.class)
+                .extracting(exception -> ((OrderException) exception).getErrorCode())
+                .isEqualTo(OrderErrorType.INSUFFICIENT_STOCK);
+    }
+
+    @Test
     void calculate_옵션재고null이면무제한판매() {
-        // given
+        // given — 필수 옵션 상품이라 상품 재고(100)는 쓰지 않는다
         ProjectItem item = item(1L, 12_000, 100);
         ItemOptionGroup colorGroup = optionGroup(item, 100L, "색상", true, 0);
         ItemOptionValue black = optionValue(colorGroup, 1000L, "블랙", 500, null, 0);

@@ -1,27 +1,15 @@
 package com.example.cowmjucraft.domain.order.service;
 
-import com.example.cowmjucraft.domain.item.entity.ItemOptionValue;
-import com.example.cowmjucraft.domain.item.entity.ItemSaleType;
-import com.example.cowmjucraft.domain.item.entity.ProjectItem;
-import com.example.cowmjucraft.domain.item.repository.ItemOptionValueRepository;
-import com.example.cowmjucraft.domain.item.repository.ProjectItemRepository;
 import com.example.cowmjucraft.domain.order.dto.response.AdminOrderStatusResponseDto;
 import com.example.cowmjucraft.domain.order.entity.MailOutboxEventType;
 import com.example.cowmjucraft.domain.order.entity.Order;
 import com.example.cowmjucraft.domain.order.entity.OrderBuyer;
-import com.example.cowmjucraft.domain.order.entity.OrderItem;
-import com.example.cowmjucraft.domain.order.entity.OrderItemOption;
 import com.example.cowmjucraft.domain.order.entity.OrderStatus;
 import com.example.cowmjucraft.domain.order.exception.OrderErrorType;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.repository.OrderBuyerRepository;
-import com.example.cowmjucraft.domain.order.repository.OrderItemOptionRepository;
-import com.example.cowmjucraft.domain.order.repository.OrderItemRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderRepository;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,10 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminOrderPaymentService {
 
     private final OrderRepository orderRepository;
-    private final OrderItemRepository orderItemRepository;
-    private final OrderItemOptionRepository orderItemOptionRepository;
-    private final ProjectItemRepository projectItemRepository;
-    private final ItemOptionValueRepository itemOptionValueRepository;
+    private final OrderStockService orderStockService;
     private final OrderBuyerRepository orderBuyerRepository;
     private final OrderLookupLinkBuilder orderLookupLinkBuilder;
     private final MailOutboxService mailOutboxService;
@@ -46,40 +31,14 @@ public class AdminOrderPaymentService {
 
         OrderStatusTransitionPolicy.validate(order.getStatus(), OrderStatus.PAID);
 
-        if (order.getStockDeductedAt() != null) {
-            throw new OrderException(OrderErrorType.ALREADY_STOCK_DEDUCTED, "orderId=" + orderId);
-        }
-
-        List<OrderItem> orderItems = orderItemRepository.findAllByOrderIdOrderByProjectItemIdAsc(orderId);
-        if (orderItems.isEmpty()) {
-            throw new OrderException(OrderErrorType.ORDER_ITEMS_EMPTY, "orderId=" + orderId);
-        }
-
-        List<Long> orderItemIds = orderItems.stream().map(OrderItem::getId).toList();
-        Map<Long, List<OrderItemOption>> optionsByOrderItemId = orderItemOptionRepository
-                .findByOrderItemIdIn(orderItemIds).stream()
-                .collect(Collectors.groupingBy(option -> option.getOrderItem().getId()));
-
-        for (OrderItem orderItem : orderItems) {
-            List<OrderItemOption> selectedOptions = optionsByOrderItemId.getOrDefault(orderItem.getId(), List.of());
-            if (!selectedOptions.isEmpty()) {
-                for (OrderItemOption selectedOption : selectedOptions) {
-                    deductOptionStock(selectedOption, orderItem.getQuantity());
-                }
-                continue;
-            }
-
-            ProjectItem projectItem = projectItemRepository.findByIdForUpdate(orderItem.getProjectItem().getId())
-                    .orElseThrow(() -> new OrderException(
-                            OrderErrorType.ITEM_NOT_FOUND,
-                            "projectItemId=" + orderItem.getProjectItem().getId()
-                    ));
-
-            applyPaidQuantity(projectItem, orderItem.getQuantity());
-        }
-
+        // 재고는 주문 생성 때 이미 줄였다. 차감 시점이 입금 확인이던 때 만들어진 주문만 여기서 줄인다.
         LocalDateTime now = LocalDateTime.now();
-        order.confirmPaid(now, now);
+        LocalDateTime stockDeductedAt = order.getStockDeductedAt();
+
+        // 락 순서: 주문 → 상품 → 옵션값 (OrderStockService 참고)
+        orderStockService.applyOnPaymentConfirmed(orderId, stockDeductedAt != null);
+
+        order.confirmPaid(now, stockDeductedAt != null ? stockDeductedAt : now);
 
         OrderBuyer buyer = orderBuyerRepository.findById(orderId)
                 .orElseThrow(() -> new OrderException(OrderErrorType.BUYER_NOT_FOUND, "orderId=" + orderId));
@@ -97,43 +56,5 @@ public class AdminOrderPaymentService {
         );
 
         return new AdminOrderStatusResponseDto(order.getId(), order.getStatus().name());
-    }
-
-    private void deductOptionStock(OrderItemOption selectedOption, int orderQty) {
-        Long optionValueId = selectedOption.getOptionValue().getId();
-        ItemOptionValue optionValue = itemOptionValueRepository.findByIdForUpdate(optionValueId)
-                .orElseThrow(() -> new OrderException(OrderErrorType.ITEM_NOT_FOUND, "optionValueId=" + optionValueId));
-
-        Integer stockQty = optionValue.getStockQty();
-        if (stockQty == null) {
-            // null = 무제한 재고 — 차감하지 않는다.
-            return;
-        }
-        if (stockQty < orderQty) {
-            throw new OrderException(OrderErrorType.INSUFFICIENT_STOCK, "optionValueId=" + optionValueId);
-        }
-        optionValue.updateStockQty(stockQty - orderQty);
-    }
-
-    private void applyPaidQuantity(ProjectItem projectItem, int orderQty) {
-        if (projectItem.getSaleType() == ItemSaleType.NORMAL) {
-            Integer stockQty = projectItem.getStockQty();
-            if (stockQty == null) {
-                throw new OrderException(OrderErrorType.STOCK_INFO_MISSING, "projectItemId=" + projectItem.getId());
-            }
-            if (stockQty < orderQty) {
-                throw new OrderException(OrderErrorType.INSUFFICIENT_STOCK, "projectItemId=" + projectItem.getId());
-            }
-            projectItem.updateStockQty(stockQty - orderQty);
-            return;
-        }
-
-        if (projectItem.getSaleType() == ItemSaleType.GROUPBUY) {
-            int fundedQty = projectItem.getFundedQty() == null ? 0 : projectItem.getFundedQty();
-            projectItem.updateFundedQty(fundedQty + orderQty);
-            return;
-        }
-
-        throw new OrderException(OrderErrorType.SALE_TYPE_NOT_ORDERABLE, "projectItemId=" + projectItem.getId());
     }
 }
