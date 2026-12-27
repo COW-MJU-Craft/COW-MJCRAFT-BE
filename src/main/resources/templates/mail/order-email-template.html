@@ -3,48 +3,76 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>주문 접수 안내</title>
+    <title th:text="${label}">주문 안내</title>
 </head>
-<body style="margin:0; padding:24px 0; background-color:#f4f6fb; font-family:Apple SD Gothic Neo, 'Malgun Gothic', 'Noto Sans KR', sans-serif; color:#2b2f36;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f6fb;">
+<body style="margin:0; padding:0; background-color:#eeeeee;">
+<div style="display:none; max-height:0; overflow:hidden; font-size:1px; line-height:1px; color:#eeeeee;" th:text="${note}" th:if="${note != null}">주문 안내</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eeeeee; font-family:'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif; color:#222222; word-break:keep-all;">
     <tr>
-        <td align="center" style="padding:16px;">
-            <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px; max-width:600px; background-color:#ffffff; border-radius:16px; box-shadow:0 8px 24px rgba(11,46,91,0.12); overflow:hidden;">
+        <td align="center" style="padding:32px 12px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; background-color:#ffffff;">
                 <tr>
-                    <td style="background-color:#0B2E5B; padding:24px 28px; color:#ffffff; font-size:22px; font-weight:700; letter-spacing:0.2px;">
-                        명지공방(明智工房)
-                    </td>
-                </tr>
-                <tr>
-                    <td style="padding:28px; font-size:15px; line-height:1.7; color:#2b2f36;">
-                        <p style="margin:0 0 14px 0; font-size:20px; font-weight:700; color:#123A7A;">주문이 접수되었어요.</p>
-                        <p style="margin:0 0 20px 0;">
-                            <strong th:text="${buyerName != null and !#strings.isEmpty(buyerName) ? buyerName : '고객'}">고객</strong>님의 주문번호입니다.
-                        </p>
-
-                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0; border:1px solid #e7ecf4; border-radius:12px;">
+                    <td style="padding:36px 24px 40px 24px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                             <tr>
-                                <td style="padding:14px 16px; border-bottom:1px solid #e7ecf4; background-color:#f9fbff; width:140px; font-weight:600; color:#123A7A;">주문번호</td>
-                                <td style="padding:14px 16px; border-bottom:1px solid #e7ecf4; font-size:18px; font-weight:700; letter-spacing:0.5px; color:#0B2E5B;" th:text="${orderNo}">20261222a7k3q9</td>
-                            </tr>
-                            <tr>
-                                <td style="padding:14px 16px; background-color:#f9fbff; font-weight:600; color:#123A7A;">입금기한</td>
-                                <td style="padding:14px 16px;" th:text="${depositDeadline}">2026-02-09 23:59:59</td>
-                            </tr>
-                        </table>
-
-                        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
-                            <tr>
-                                <td align="center" style="border-radius:10px; background-color:#123A7A;">
-                                    <a th:href="${viewUrl}" href="#" style="display:inline-block; padding:12px 24px; color:#ffffff; text-decoration:none; font-size:15px; font-weight:700;">주문 조회하기</a>
+                                <td height="44" style="height:44px; font-size:24px; font-weight:700; color:#0B2E5B;">명지공방</td>
+                                <td align="right">
+                                    <a th:href="${viewUrl}" href="#" style="display:inline-block; padding:12px 20px; border-radius:22px; background-color:#0B2E5B; color:#ffffff; font-size:13px; line-height:20px; font-weight:700; text-decoration:none; white-space:nowrap;">주문 조회</a>
                                 </td>
                             </tr>
                         </table>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="padding:16px 28px 24px 28px; font-size:12px; line-height:1.6; color:#606a79; border-top:1px solid #eef2f8;">
-                        본 메일은 발신전용입니다. 문의가 필요한 경우 명지공방 공식 채널을 이용해 주세요.
+                        <p style="margin:36px 0 0 0; padding:0 0 12px 0; border-bottom:1px solid #dddddd; font-size:14px; color:#767676;" th:text="${label}">주문 접수</p>
+                        <p style="margin:24px 0; font-size:16px; line-height:1.6;"><th:block th:text="${#strings.isEmpty(buyerName) ? '고객' : buyerName}">홍길동</th:block> 님의 <th:block th:text="${sentence}">주문이 접수되었습니다.</th:block></p>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fafafa; border-top:1px solid #dddddd; border-bottom:1px solid #dddddd; font-size:14px; line-height:1.6;">
+                            <tr><td colspan="2" height="10" style="height:10px; font-size:0; line-height:0;">&nbsp;</td></tr>
+                            <tr>
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;">주문번호</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top;" th:text="${orderNo}">20261222a7k3q9</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;">상품 정보</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top;">
+                                    <div th:each="item, stat : ${order.items}" th:style="${stat.first ? '' : 'margin-top:12px;'}">
+                                        <div th:text="${item.name}">명지공방 후드티</div>
+                                        <div style="font-size:13px; color:#767676;" th:unless="${#strings.isEmpty(item.options)}" th:text="${item.options}">색상: 네이비</div>
+                                        <div style="font-size:13px; color:#767676;" th:text="'수량: ' + ${item.quantity} + '개'">수량: 2개</div>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;" th:text="${depositRequired ? '입금 금액' : '주문 금액'}">주문 금액</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top;">
+                                    <div style="font-weight:700;" th:text="${#numbers.formatInteger(order.finalAmount, 1, 'COMMA')} + '원'">27,000원</div>
+                                    <div style="font-size:13px; color:#767676;" th:if="${order.shippingFee > 0}" th:text="'배송비 ' + ${#numbers.formatInteger(order.shippingFee, 1, 'COMMA')} + '원 포함'">배송비 3,000원 포함</div>
+                                </td>
+                            </tr>
+                            <tr th:if="${depositRequired and !#strings.isEmpty(order.paymentInformation)}">
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;">입금 계좌</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top; font-weight:700; white-space:pre-line;" th:text="${order.paymentInformation}">국민은행 123456-78-901234 / 예금주: 명지공방</td>
+                            </tr>
+                            <tr th:if="${depositRequired}">
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;">입금자명</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top;" th:text="${order.depositorName}">홍길동</td>
+                            </tr>
+                            <tr th:if="${depositRequired}">
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;">입금 기한</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top; font-weight:700;" th:text="${depositDeadline} + '까지'">2026년 12월 23일(수) 23:59까지</td>
+                            </tr>
+                            <tr th:if="${eventTimeLabel != null}">
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;" th:text="${eventTimeLabel}">일시</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top;" th:text="${eventTime}">2026년 12월 22일(화) 10:00</td>
+                            </tr>
+                            <tr th:unless="${#strings.isEmpty(reason)}">
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;">사유</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top;" th:text="${reason}">단순 변심</td>
+                            </tr>
+                            <tr><td colspan="2" height="10" style="height:10px; font-size:0; line-height:0;">&nbsp;</td></tr>
+                        </table>
+                        <p style="margin:16px 0 0 0; font-size:14px; line-height:1.7;">
+                            <th:block th:if="${note != null}"><th:block th:text="${note}">입금이 확인되면 메일로 다시 알려드리겠습니다.</th:block><br /></th:block>
+                            주문 상세 정보는 주문 조회에서 확인하실 수 있습니다.
+                        </p>
+                        <p style="margin:32px 0 0 0; font-size:12px; line-height:1.6; color:#767676;">이 메일은 발신 전용입니다. 문의는 명지공방 공식 채널로 해 주세요.</p>
                     </td>
                 </tr>
             </table>
