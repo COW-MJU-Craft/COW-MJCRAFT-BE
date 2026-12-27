@@ -6,5 +6,6 @@ public enum MailOutboxEventType {
     CANCELED,
     REFUND_REQUESTED,
     REFUNDED,
-    DEPOSIT_REMINDER
+    DEPOSIT_REMINDER,
+    DISPATCHED
 }

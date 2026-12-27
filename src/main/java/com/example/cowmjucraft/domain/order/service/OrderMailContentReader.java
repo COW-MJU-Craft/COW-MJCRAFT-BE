@@ -2,11 +2,13 @@ package com.example.cowmjucraft.domain.order.service;
 
 import com.example.cowmjucraft.domain.order.entity.Order;
 import com.example.cowmjucraft.domain.order.entity.OrderCompletePage;
+import com.example.cowmjucraft.domain.order.entity.OrderFulfillment;
 import com.example.cowmjucraft.domain.order.entity.OrderItem;
 import com.example.cowmjucraft.domain.order.entity.OrderItemOption;
 import com.example.cowmjucraft.domain.order.exception.OrderErrorType;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.repository.OrderCompletePageRepository;
+import com.example.cowmjucraft.domain.order.repository.OrderFulfillmentRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderItemOptionRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderItemRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderRepository;
@@ -30,6 +32,7 @@ public class OrderMailContentReader {
     private final OrderItemRepository orderItemRepository;
     private final OrderItemOptionRepository orderItemOptionRepository;
     private final OrderCompletePageRepository orderCompletePageRepository;
+    private final OrderFulfillmentRepository orderFulfillmentRepository;
 
     @Transactional(readOnly = true)
     public OrderMailContent read(Long orderId) {
@@ -58,6 +61,9 @@ public class OrderMailContentReader {
                 order.getDepositorName(),
                 orderCompletePageRepository.findFirstByOrderByIdAsc()
                         .map(OrderCompletePage::getPaymentInformation)
+                        .orElse(null),
+                orderFulfillmentRepository.findById(orderId)
+                        .map(OrderFulfillment::getTrackingInformation)
                         .orElse(null)
         );
     }

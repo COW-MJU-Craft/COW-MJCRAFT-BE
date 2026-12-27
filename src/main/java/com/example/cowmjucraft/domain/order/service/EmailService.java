@@ -67,6 +67,7 @@ public class EmailService {
             context.setVariable("viewUrl", message.viewUrl());
             context.setVariable("depositRequired", isDepositRequired(message, content));
             context.setVariable("depositDeadline", formatDateTime(message.depositDeadline()));
+            context.setVariable("trackingInformation", trackingInformation(message, content));
             context.setVariable("order", content);
             String html = templateEngine.process("mail/order-email-template", context);
 
@@ -99,6 +100,8 @@ public class EmailService {
                     (isAutoCancelTarget(message.depositDeadline()) ? AUTO_CANCEL_WARNING + " " : "")
                             + "이미 입금하셨다면 확인 중이니 이 메일은 무시해 주세요.",
                     null);
+            case DISPATCHED -> new MailCopy(
+                    "상품이 발송되었습니다", "발송 안내", "상품이 발송되었습니다.", null, null);
             case PAID_CONFIRMED -> new MailCopy(
                     "입금이 확인되었습니다", "입금 확인", "입금이 확인되었습니다.", null, "확인 일시");
             case CANCELED -> new MailCopy(
@@ -118,6 +121,11 @@ public class EmailService {
                 || message.eventType() == MailOutboxEventType.DEPOSIT_REMINDER)
                 && message.depositDeadline() != null
                 && content.status() == OrderStatus.PENDING_DEPOSIT;
+    }
+
+    /** 운송장은 발송 안내 메일에만 넣는다. */
+    private String trackingInformation(MailOutboxMessage message, OrderMailContent content) {
+        return message.eventType() == MailOutboxEventType.DISPATCHED ? content.trackingInformation() : null;
     }
 
     /** 자동 취소는 기본으로 꺼져 있다. 실제로 취소될 주문에만 취소를 예고한다. */
@@ -151,6 +159,9 @@ public class EmailService {
             }
             lines.add("입금자명: " + content.depositorName());
             lines.add("입금 기한: " + formatDateTime(message.depositDeadline()) + "까지");
+        }
+        if (StringUtils.hasText(trackingInformation(message, content))) {
+            lines.add("운송장: " + content.trackingInformation());
         }
         if (copy.eventTimeLabel() != null) {
             lines.add(copy.eventTimeLabel() + ": " + formatDateTime(message.eventAt()));
