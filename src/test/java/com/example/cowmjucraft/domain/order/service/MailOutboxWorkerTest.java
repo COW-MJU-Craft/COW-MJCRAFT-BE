@@ -74,6 +74,7 @@ class MailOutboxWorkerTest {
                 "claim-token",
                 1,
                 MailOutboxEventType.PAID_CONFIRMED,
+                10L,
                 "buyer@example.com",
                 "홍길동",
                 "ORD-001",

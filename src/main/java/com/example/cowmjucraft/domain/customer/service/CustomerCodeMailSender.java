@@ -30,7 +30,7 @@ import org.thymeleaf.context.Context;
 @RequiredArgsConstructor
 public class CustomerCodeMailSender {
 
-    private static final String SUBJECT = "[명지공방(明智工房)] 이메일 인증 코드 안내";
+    private static final String SUBJECT = "[명지공방] 이메일 인증 코드";
 
     private final JavaMailSender mailSender;
     private final TemplateEngine templateEngine;
@@ -60,8 +60,8 @@ public class CustomerCodeMailSender {
             helper.setText(html, true);
             mailSender.send(message);
         } catch (Exception exception) {
-            // 코드 자체는 로그에 남기지 않는다.
-            throw new IllegalStateException("인증 코드 메일 발송 실패: to=" + to, exception);
+            // 코드와 수신자 주소는 남기지 않는다. 호출부가 가린 주소를 로그에 남긴다.
+            throw new IllegalStateException("인증 코드 메일 발송 실패", exception);
         }
     }
 }

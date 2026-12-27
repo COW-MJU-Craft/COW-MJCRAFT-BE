@@ -1,11 +1,14 @@
 package com.example.cowmjucraft.domain.order.service;
 
+import com.example.cowmjucraft.domain.order.entity.MailOutboxEventType;
+import com.example.cowmjucraft.domain.order.entity.OrderStatus;
 import com.example.cowmjucraft.domain.order.exception.OrderErrorType;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
 import jakarta.mail.internet.InternetAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,9 +23,11 @@ import org.thymeleaf.context.Context;
 @RequiredArgsConstructor
 public class EmailService {
 
-    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final String ORDER_VIEW_SUBJECT = "[명지공방(明智工房)] 주문 접수 안내";
-    private static final String ORDER_STATUS_SUBJECT = "[명지공방(明智工房)] 주문 상태 변경 안내";
+    private static final String SUBJECT_PREFIX = "[명지공방] ";
+    private static final DateTimeFormatter DATE_FORMATTER =
+            DateTimeFormatter.ofPattern("M월 d일(E)", Locale.KOREAN);
+    private static final DateTimeFormatter DATE_TIME_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy년 M월 d일(E) HH:mm", Locale.KOREAN);
 
     private final JavaMailSender mailSender;
     private final TemplateEngine templateEngine;
@@ -33,113 +38,62 @@ public class EmailService {
     @Value("${mail.from-name:CowMjuCraft}")
     private String fromName;
 
-    public void sendOrderViewLink(String to, String buyerName, String orderNo, String viewUrl, LocalDateTime depositDeadline) {
+    public void sendOrderMail(MailOutboxMessage message, OrderMailContent content) {
         try {
+            MailCopy copy = resolveCopy(message, content);
+
             Context context = new Context();
-            context.setVariable("orderNo", orderNo);
-            context.setVariable("viewUrl", viewUrl);
-            context.setVariable("depositDeadline", formatDateTime(depositDeadline));
-            context.setVariable("buyerName", buyerName);
+            context.setVariable("label", copy.label());
+            context.setVariable("sentence", copy.sentence());
+            context.setVariable("note", copy.note());
+            context.setVariable("eventTimeLabel", copy.eventTimeLabel());
+            context.setVariable("eventTime", formatDateTime(message.eventAt()));
+            context.setVariable("reason", message.reason());
+            context.setVariable("buyerName", message.buyerName());
+            context.setVariable("orderNo", message.orderNo());
+            context.setVariable("viewUrl", message.viewUrl());
+            context.setVariable("depositRequired", isDepositRequired(message, content));
+            context.setVariable("depositDeadline", formatDateTime(message.depositDeadline()));
+            context.setVariable("order", content);
             String html = templateEngine.process("mail/order-email-template", context);
 
-            sendHtml(to, ORDER_VIEW_SUBJECT, html, orderNo);
+            sendHtml(message.recipient(), SUBJECT_PREFIX + copy.subject(), html, message.orderNo());
+        } catch (OrderException exception) {
+            throw exception;
         } catch (Exception exception) {
-            log.error("주문 조회 링크 메일 발송 실패: to={}, orderNo={}", maskEmail(to), orderNo, exception);
+            log.error("주문 메일 생성 실패: to={}, orderNo={}, eventType={}",
+                    maskEmail(message.recipient()), message.orderNo(), message.eventType(), exception);
             throw new OrderException(OrderErrorType.EMAIL_SEND_FAILED);
         }
     }
 
-    public void sendPaidConfirmed(String to, String buyerName, String orderNo, String viewUrl, LocalDateTime paidAt) {
-        sendStatusMail(
-                to,
-                buyerName,
-                orderNo,
-                "결제확정",
-                "결제 완료",
-                null,
-                "결제 시각",
-                paidAt,
-                viewUrl
-        );
+    private MailCopy resolveCopy(MailOutboxMessage message, OrderMailContent content) {
+        return switch (message.eventType()) {
+            case ORDER_VIEW_LINK -> isDepositRequired(message, content)
+                    ? new MailCopy(
+                            "주문이 접수되었습니다. " + message.depositDeadline().format(DATE_FORMATTER) + "까지 입금해 주세요",
+                            "주문 접수",
+                            "주문이 접수되었습니다.",
+                            "입금이 확인되면 메일로 다시 알려드리겠습니다.",
+                            null)
+                    // 이메일 정정은 입금이 끝났거나 취소된 주문에도 이 메일을 다시 보낸다.
+                    : new MailCopy("주문 내역을 안내해 드립니다", "주문 내역", "주문 내역입니다.", null, null);
+            case PAID_CONFIRMED -> new MailCopy(
+                    "입금이 확인되었습니다", "입금 확인", "입금이 확인되었습니다.", null, "확인 일시");
+            case CANCELED -> new MailCopy(
+                    "주문이 취소되었습니다", "주문 취소", "주문이 취소되었습니다.", null, "취소 일시");
+            case REFUND_REQUESTED -> new MailCopy(
+                    "환불 요청이 접수되었습니다", "환불 접수", "환불 요청이 접수되었습니다.",
+                    "환불이 완료되면 메일로 다시 알려드리겠습니다.", "접수 일시");
+            case REFUNDED -> new MailCopy(
+                    "환불이 완료되었습니다", "환불 완료", "환불이 완료되었습니다.", null, "환불 일시");
+        };
     }
 
-    public void sendCanceled(String to, String buyerName, String orderNo, String viewUrl, String reason, LocalDateTime canceledAt) {
-        sendStatusMail(
-                to,
-                buyerName,
-                orderNo,
-                "주문취소",
-                "주문 취소",
-                reason,
-                "취소 시각",
-                canceledAt,
-                viewUrl
-        );
-    }
-
-    public void sendRefundRequested(
-            String to,
-            String buyerName,
-            String orderNo,
-            String viewUrl,
-            String reason,
-            LocalDateTime refundRequestedAt
-    ) {
-        sendStatusMail(
-                to,
-                buyerName,
-                orderNo,
-                "환불요청접수",
-                "환불 요청 접수",
-                reason,
-                "환불 요청 시각",
-                refundRequestedAt,
-                viewUrl
-        );
-    }
-
-    public void sendRefunded(String to, String buyerName, String orderNo, String viewUrl, LocalDateTime refundedAt) {
-        sendStatusMail(
-                to,
-                buyerName,
-                orderNo,
-                "환불완료",
-                "환불 완료",
-                null,
-                "환불 완료 시각",
-                refundedAt,
-                viewUrl
-        );
-    }
-
-    private void sendStatusMail(
-            String to,
-            String buyerName,
-            String orderNo,
-            String statusCode,
-            String statusLabel,
-            String reason,
-            String eventTimeLabel,
-            LocalDateTime eventTime,
-            String viewUrl
-    ) {
-        try {
-            Context context = new Context();
-            context.setVariable("buyerName", buyerName);
-            context.setVariable("orderNo", orderNo);
-            context.setVariable("statusCode", statusCode);
-            context.setVariable("statusLabel", statusLabel);
-            context.setVariable("reason", reason);
-            context.setVariable("eventTimeLabel", eventTimeLabel);
-            context.setVariable("eventTime", formatDateTime(eventTime));
-            context.setVariable("viewUrl", viewUrl);
-
-            String html = templateEngine.process("mail/order-status-email-template", context);
-            sendHtml(to, ORDER_STATUS_SUBJECT, html, orderNo);
-        } catch (Exception exception) {
-            log.error("주문 상태 메일 발송 실패: to={}, orderNo={}", maskEmail(to), orderNo, exception);
-            throw new OrderException(OrderErrorType.EMAIL_SEND_FAILED);
-        }
+    private boolean isDepositRequired(MailOutboxMessage message, OrderMailContent content) {
+        return message.eventType() == MailOutboxEventType.ORDER_VIEW_LINK
+                && message.depositDeadline() != null
+                && content.status() == OrderStatus.PENDING_DEPOSIT;
     }
 
     private void sendHtml(String to, String subject, String html, String orderNo) {
@@ -178,5 +132,12 @@ public class EmailService {
             return "-";
         }
         return dateTime.format(DATE_TIME_FORMATTER);
+    }
+
+    /**
+     * @param sentence "{구매자} 님의" 뒤에 이어지는 문장
+     * @param note     정보 박스 아래 안내. 없으면 null이다.
+     */
+    private record MailCopy(String subject, String label, String sentence, String note, String eventTimeLabel) {
     }
 }
