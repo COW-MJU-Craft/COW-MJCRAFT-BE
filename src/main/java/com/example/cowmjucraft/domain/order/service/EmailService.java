@@ -29,6 +29,8 @@ public class EmailService {
     private static final String SUBJECT_PREFIX = "[명지공방] ";
     private static final String AUTO_CANCEL_NOTE =
             "이미 입금하셨다면 명지공방 공식 채널로 문의해 주세요. 구매를 원하시면 새로 주문해 주세요.";
+    private static final String AUTO_CANCEL_WARNING = "기한까지 입금이 확인되지 않으면 주문이 자동 취소됩니다.";
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("M월 d일(E)", Locale.KOREAN);
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
@@ -42,6 +44,12 @@ public class EmailService {
 
     @Value("${mail.from-name:CowMjuCraft}")
     private String fromName;
+
+    @Value("${app.order-auto-cancel.enabled:false}")
+    private boolean autoCancelEnabled;
+
+    @Value("${app.order-auto-cancel.deadline-from:}")
+    private String autoCancelDeadlineFrom;
 
     public void sendOrderMail(MailOutboxMessage message, OrderMailContent content) {
         try {
@@ -84,6 +92,13 @@ public class EmailService {
                             null)
                     // 이메일 정정은 입금이 끝났거나 취소된 주문에도 이 메일을 다시 보낸다.
                     : new MailCopy("주문 내역을 안내해 드립니다", "주문 내역", "주문 내역입니다.", null, null);
+            case DEPOSIT_REMINDER -> new MailCopy(
+                    "오늘 " + message.depositDeadline().format(TIME_FORMATTER) + "까지 입금해 주세요",
+                    "입금 안내",
+                    "주문이 입금 대기 중입니다.",
+                    (isAutoCancelTarget(message.depositDeadline()) ? AUTO_CANCEL_WARNING + " " : "")
+                            + "이미 입금하셨다면 확인 중이니 이 메일은 무시해 주세요.",
+                    null);
             case PAID_CONFIRMED -> new MailCopy(
                     "입금이 확인되었습니다", "입금 확인", "입금이 확인되었습니다.", null, "확인 일시");
             case CANCELED -> new MailCopy(
@@ -99,9 +114,17 @@ public class EmailService {
     }
 
     private boolean isDepositRequired(MailOutboxMessage message, OrderMailContent content) {
-        return message.eventType() == MailOutboxEventType.ORDER_VIEW_LINK
+        return (message.eventType() == MailOutboxEventType.ORDER_VIEW_LINK
+                || message.eventType() == MailOutboxEventType.DEPOSIT_REMINDER)
                 && message.depositDeadline() != null
                 && content.status() == OrderStatus.PENDING_DEPOSIT;
+    }
+
+    /** 자동 취소는 기본으로 꺼져 있다. 실제로 취소될 주문에만 취소를 예고한다. */
+    private boolean isAutoCancelTarget(LocalDateTime depositDeadline) {
+        return autoCancelEnabled
+                && (!StringUtils.hasText(autoCancelDeadlineFrom)
+                || !depositDeadline.isBefore(LocalDateTime.parse(autoCancelDeadlineFrom.trim())));
     }
 
     /** HTML을 표시하지 못하는 메일 앱이 보여 줄 본문. 템플릿과 같은 정보를 담는다. */

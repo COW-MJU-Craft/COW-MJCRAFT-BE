@@ -39,6 +39,24 @@ public class MailOutboxService {
     }
 
     @Transactional
+    public void enqueueDepositReminder(
+            Long orderId,
+            String recipient,
+            String buyerName,
+            String orderNo,
+            String viewUrl,
+            LocalDateTime depositDeadline
+    ) {
+        enqueue(MailOutboxEventType.DEPOSIT_REMINDER, orderId, recipient, buyerName, orderNo, viewUrl, null, null, depositDeadline);
+    }
+
+    /** 이 주문에 이 종류의 메일을 적재한 적이 있는지. 발송 성공 여부는 보지 않는다. */
+    @Transactional(readOnly = true)
+    public boolean isEnqueued(MailOutboxEventType eventType, Long orderId) {
+        return mailOutboxRepository.findMaxAggregateVersion(eventType, orderId).isPresent();
+    }
+
+    @Transactional
     public void enqueueStatusMail(
             MailOutboxEventType eventType,
             Long orderId,

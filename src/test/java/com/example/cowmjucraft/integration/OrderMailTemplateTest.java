@@ -161,6 +161,42 @@ class OrderMailTemplateTest {
     }
 
     @Test
+    void 입금안내메일_자동취소꺼짐_입금정보만안내하고취소를예고하지않는다() throws Exception {
+        // when
+        emailService.sendOrderMail(
+                message(MailOutboxEventType.DEPOSIT_REMINDER, null), content(OrderStatus.PENDING_DEPOSIT, ACCOUNT));
+
+        // then
+        assertThat(sent.getSubject()).isEqualTo("[명지공방] 오늘 23:59까지 입금해 주세요");
+        for (String body : List.of(html(sent), text(sent))) {
+            assertThat(body).contains(
+                    "홍길동 님의 주문이 입금 대기 중입니다.", "입금 금액", ACCOUNT, "김입금",
+                    "2026년 12월 23일(수) 23:59까지", "이미 입금하셨다면 확인 중이니 이 메일은 무시해 주세요.");
+            assertThat(body).doesNotContain("자동 취소");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "'', true",
+            "2026-12-23T00:00:00, true",
+            "2026-12-24T00:00:00, false"
+    })
+    void 입금안내메일_자동취소켜짐_취소대상인주문에만취소를예고한다(String deadlineFrom, boolean warned) throws Exception {
+        // given
+        ReflectionTestUtils.setField(emailService, "autoCancelEnabled", true);
+        ReflectionTestUtils.setField(emailService, "autoCancelDeadlineFrom", deadlineFrom);
+
+        // when
+        emailService.sendOrderMail(
+                message(MailOutboxEventType.DEPOSIT_REMINDER, null), content(OrderStatus.PENDING_DEPOSIT, ACCOUNT));
+
+        // then
+        assertThat(text(sent).contains("기한까지 입금이 확인되지 않으면 주문이 자동 취소됩니다.")).isEqualTo(warned);
+        assertThat(html(sent).contains("기한까지 입금이 확인되지 않으면 주문이 자동 취소됩니다.")).isEqualTo(warned);
+    }
+
+    @Test
     void 주문메일_SMTP실패_OrderException발생() {
         // given
         willThrow(new MailSendException("smtp down")).given(mailSender).send(sent);
@@ -195,11 +231,12 @@ class OrderMailTemplateTest {
     }
 
     private MailOutboxMessage message(MailOutboxEventType eventType, String reason) {
-        boolean orderReceived = eventType == MailOutboxEventType.ORDER_VIEW_LINK;
+        boolean depositMail = eventType == MailOutboxEventType.ORDER_VIEW_LINK
+                || eventType == MailOutboxEventType.DEPOSIT_REMINDER;
         return new MailOutboxMessage(
                 1L, "claim-token", 1, eventType, 10L, "hong@example.com", "홍길동", ORDER_NO, LOOKUP_URL, reason,
-                orderReceived ? null : LocalDateTime.of(2026, 12, 22, 10, 0),
-                orderReceived ? LocalDateTime.of(2026, 12, 23, 23, 59, 59) : null
+                depositMail ? null : LocalDateTime.of(2026, 12, 22, 10, 0),
+                depositMail ? LocalDateTime.of(2026, 12, 23, 23, 59, 59) : null
         );
     }
 
