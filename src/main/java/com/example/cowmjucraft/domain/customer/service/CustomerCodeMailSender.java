@@ -57,11 +57,27 @@ public class CustomerCodeMailSender {
             helper.setTo(to);
             helper.setSubject(SUBJECT);
             helper.setFrom(new InternetAddress(from, fromName, StandardCharsets.UTF_8.name()));
-            helper.setText(html, true);
+            helper.setText(plainText(code), html);
             mailSender.send(message);
         } catch (Exception exception) {
             // 코드와 수신자 주소는 남기지 않는다. 호출부가 가린 주소를 로그에 남긴다.
             throw new IllegalStateException("인증 코드 메일 발송 실패", exception);
         }
+    }
+
+    /** HTML을 표시하지 못하는 메일 앱이 보여 줄 본문. 템플릿과 같은 내용을 담는다. */
+    private String plainText(String code) {
+        return """
+                명지공방
+
+                아래 6자리 코드를 인증 화면에 입력해 주세요.
+
+                %s
+
+                코드는 발급 후 %d분 동안 유효합니다.
+                본인이 요청하지 않았다면 이 메일을 무시해 주세요.
+
+                이 메일은 발신 전용입니다. 문의는 명지공방 공식 채널로 해 주세요.
+                """.formatted(code, appProperties.getCustomerCodeTtlMinutes());
     }
 }

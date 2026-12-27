@@ -8,6 +8,8 @@ import jakarta.mail.internet.InternetAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
@@ -24,6 +27,8 @@ import org.thymeleaf.context.Context;
 public class EmailService {
 
     private static final String SUBJECT_PREFIX = "[명지공방] ";
+    private static final String AUTO_CANCEL_NOTE =
+            "이미 입금하셨다면 명지공방 공식 채널로 문의해 주세요. 구매를 원하시면 새로 주문해 주세요.";
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("M월 d일(E)", Locale.KOREAN);
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
@@ -57,7 +62,8 @@ public class EmailService {
             context.setVariable("order", content);
             String html = templateEngine.process("mail/order-email-template", context);
 
-            sendHtml(message.recipient(), SUBJECT_PREFIX + copy.subject(), html, message.orderNo());
+            send(message.recipient(), SUBJECT_PREFIX + copy.subject(), plainText(message, content, copy), html,
+                    message.orderNo());
         } catch (OrderException exception) {
             throw exception;
         } catch (Exception exception) {
@@ -81,7 +87,9 @@ public class EmailService {
             case PAID_CONFIRMED -> new MailCopy(
                     "입금이 확인되었습니다", "입금 확인", "입금이 확인되었습니다.", null, "확인 일시");
             case CANCELED -> new MailCopy(
-                    "주문이 취소되었습니다", "주문 취소", "주문이 취소되었습니다.", null, "취소 일시");
+                    "주문이 취소되었습니다", "주문 취소", "주문이 취소되었습니다.",
+                    OrderAutoCancelService.AUTO_CANCEL_REASON.equals(message.reason()) ? AUTO_CANCEL_NOTE : null,
+                    "취소 일시");
             case REFUND_REQUESTED -> new MailCopy(
                     "환불 요청이 접수되었습니다", "환불 접수", "환불 요청이 접수되었습니다.",
                     "환불이 완료되면 메일로 다시 알려드리겠습니다.", "접수 일시");
@@ -96,14 +104,56 @@ public class EmailService {
                 && content.status() == OrderStatus.PENDING_DEPOSIT;
     }
 
-    private void sendHtml(String to, String subject, String html, String orderNo) {
+    /** HTML을 표시하지 못하는 메일 앱이 보여 줄 본문. 템플릿과 같은 정보를 담는다. */
+    private String plainText(MailOutboxMessage message, OrderMailContent content, MailCopy copy) {
+        boolean depositRequired = isDepositRequired(message, content);
+        List<String> lines = new ArrayList<>();
+        lines.add("명지공방");
+        lines.add("");
+        lines.add((StringUtils.hasText(message.buyerName()) ? message.buyerName() : "고객")
+                + " 님의 " + copy.sentence());
+        lines.add("");
+        lines.add("주문번호: " + message.orderNo());
+        lines.add("상품 정보:");
+        for (OrderMailContent.Item item : content.items()) {
+            lines.add("- " + item.name()
+                    + (StringUtils.hasText(item.options()) ? " (" + item.options() + ")" : "")
+                    + ", 수량: " + item.quantity() + "개");
+        }
+        lines.add((depositRequired ? "입금 금액: " : "주문 금액: ") + formatAmount(content.finalAmount())
+                + (content.shippingFee() > 0 ? " (배송비 " + formatAmount(content.shippingFee()) + " 포함)" : ""));
+        if (depositRequired) {
+            if (StringUtils.hasText(content.paymentInformation())) {
+                lines.add("입금 계좌: " + content.paymentInformation());
+            }
+            lines.add("입금자명: " + content.depositorName());
+            lines.add("입금 기한: " + formatDateTime(message.depositDeadline()) + "까지");
+        }
+        if (copy.eventTimeLabel() != null) {
+            lines.add(copy.eventTimeLabel() + ": " + formatDateTime(message.eventAt()));
+        }
+        if (StringUtils.hasText(message.reason())) {
+            lines.add("사유: " + message.reason());
+        }
+        lines.add("");
+        if (copy.note() != null) {
+            lines.add(copy.note());
+        }
+        lines.add("주문 상세 정보는 주문 조회에서 확인하실 수 있습니다.");
+        lines.add("주문 조회: " + message.viewUrl());
+        lines.add("");
+        lines.add("이 메일은 발신 전용입니다. 문의는 명지공방 공식 채널로 해 주세요.");
+        return String.join("\n", lines);
+    }
+
+    private void send(String to, String subject, String text, String html, String orderNo) {
         try {
             var message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setFrom(new InternetAddress(from, fromName, StandardCharsets.UTF_8.name()));
-            helper.setText(html, true);
+            helper.setText(text, html);
             mailSender.send(message);
         } catch (Exception exception) {
             log.error("메일 발송 실패: to={}, orderNo={}", maskEmail(to), orderNo, exception);
@@ -125,6 +175,10 @@ public class EmailService {
             return "***";
         }
         return trimmed.charAt(0) + "***" + trimmed.substring(atIndex);
+    }
+
+    private String formatAmount(int amount) {
+        return String.format(Locale.KOREA, "%,d원", amount);
     }
 
     private String formatDateTime(LocalDateTime dateTime) {

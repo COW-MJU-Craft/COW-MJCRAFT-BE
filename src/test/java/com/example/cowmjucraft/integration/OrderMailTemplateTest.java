@@ -13,6 +13,7 @@ import com.example.cowmjucraft.domain.order.entity.OrderStatus;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.service.EmailService;
 import com.example.cowmjucraft.domain.order.service.MailOutboxMessage;
+import com.example.cowmjucraft.domain.order.service.OrderAutoCancelService;
 import com.example.cowmjucraft.domain.order.service.OrderMailContent;
 import com.example.cowmjucraft.global.config.AppProperties;
 import jakarta.mail.Multipart;
@@ -82,6 +83,12 @@ class OrderMailTemplateTest {
                 "입금 계좌", ACCOUNT, "김입금", "27,000원", "2026년 12월 23일(수) 23:59까지",
                 "후드티", "색상: 네이비", "수량: 2개", "배송비 3,000원 포함");
         assertThat(html(sent)).doesNotContain("token=", "사유");
+        assertThat(text(sent)).contains(
+                "홍길동 님의 주문이 접수되었습니다.", "주문번호: " + ORDER_NO, "주문 조회: " + LOOKUP_URL,
+                "- 후드티 (색상: 네이비), 수량: 2개", "입금 금액: 27,000원 (배송비 3,000원 포함)",
+                "입금 계좌: " + ACCOUNT, "입금자명: 김입금", "입금 기한: 2026년 12월 23일(수) 23:59까지",
+                "입금이 확인되면 메일로 다시 알려드리겠습니다.");
+        assertThat(text(sent)).doesNotContain("<", "token=", "사유");
     }
 
     @Test
@@ -92,6 +99,7 @@ class OrderMailTemplateTest {
 
         // then
         assertThat(html(sent)).contains("입금 금액").doesNotContain("입금 계좌");
+        assertThat(text(sent)).contains("입금 금액").doesNotContain("입금 계좌", "null");
     }
 
     @ParameterizedTest
@@ -103,6 +111,7 @@ class OrderMailTemplateTest {
         // then
         assertThat(sent.getSubject()).isEqualTo("[명지공방] 주문 내역을 안내해 드립니다");
         assertThat(html(sent)).contains(ORDER_NO).doesNotContain("입금", ACCOUNT);
+        assertThat(text(sent)).contains(ORDER_NO).doesNotContain("입금", ACCOUNT);
     }
 
     @ParameterizedTest
@@ -122,6 +131,9 @@ class OrderMailTemplateTest {
         assertThat(html(sent))
                 .contains(title, ORDER_NO, "2026년 12월 22일(화) 10:00")
                 .doesNotContain(ACCOUNT, "사유");
+        assertThat(text(sent))
+                .contains(title, ORDER_NO, "일시: 2026년 12월 22일(화) 10:00")
+                .doesNotContain(ACCOUNT, "사유");
     }
 
     @Test
@@ -131,7 +143,21 @@ class OrderMailTemplateTest {
                 message(MailOutboxEventType.CANCELED, "단순 변심"), content(OrderStatus.CANCELED, ACCOUNT));
 
         // then
-        assertThat(html(sent)).contains("사유", "단순 변심");
+        assertThat(html(sent)).contains("사유", "단순 변심").doesNotContain("이미 입금하셨다면");
+        assertThat(text(sent)).contains("사유: 단순 변심").doesNotContain("이미 입금하셨다면");
+    }
+
+    @Test
+    void 주문취소메일_자동취소_문의방법과재주문을안내한다() throws Exception {
+        // when
+        emailService.sendOrderMail(
+                message(MailOutboxEventType.CANCELED, OrderAutoCancelService.AUTO_CANCEL_REASON),
+                content(OrderStatus.CANCELED, ACCOUNT));
+
+        // then
+        String guide = "이미 입금하셨다면 명지공방 공식 채널로 문의해 주세요. 구매를 원하시면 새로 주문해 주세요.";
+        assertThat(html(sent)).contains(guide);
+        assertThat(text(sent)).contains(guide, "사유: " + OrderAutoCancelService.AUTO_CANCEL_REASON);
     }
 
     @Test
@@ -153,6 +179,8 @@ class OrderMailTemplateTest {
         // then
         assertThat(sent.getSubject()).isEqualTo("[명지공방] 이메일 인증 코드");
         assertThat(html(sent)).contains("481902", "분 동안 유효합니다");
+        assertThat(text(sent)).contains("481902", appProperties.getCustomerCodeTtlMinutes() + "분 동안 유효합니다")
+                .doesNotContain("<");
     }
 
     @Test
@@ -183,14 +211,23 @@ class OrderMailTemplateTest {
         );
     }
 
-    private String html(Part part) throws Exception {
+    private String html(MimeMessage message) throws Exception {
+        return body(message, "text/html");
+    }
+
+    private String text(MimeMessage message) throws Exception {
+        return body(message, "text/plain");
+    }
+
+    private String body(Part part, String mimeType) throws Exception {
         if (part.getContent() instanceof Multipart multipart) {
             StringBuilder body = new StringBuilder();
             for (int i = 0; i < multipart.getCount(); i++) {
-                body.append(html(multipart.getBodyPart(i)));
+                body.append(body(multipart.getBodyPart(i), mimeType));
             }
             return body.toString();
         }
-        return part.getContent().toString();
+        // 전송 전 메시지는 헤더의 Content-Type이 비어 있어 실제 내용의 형식을 본다.
+        return part.getDataHandler().getContentType().startsWith(mimeType) ? part.getContent().toString() : "";
     }
 }
