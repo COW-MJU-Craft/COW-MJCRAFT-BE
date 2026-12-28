@@ -40,7 +40,7 @@ class MailOutboxDeliveryServiceTest {
     void deliver_주문있음_발송시점의주문내용으로메일발송() {
         // given
         OrderMailContent content = new OrderMailContent(
-                OrderStatus.REFUND_REQUESTED, List.of(), 0, 12000, "홍길동", null);
+                OrderStatus.REFUND_REQUESTED, List.of(), 0, 12000, "홍길동", null, null);
         given(orderMailContentReader.read(10L)).willReturn(content);
 
         // when
@@ -90,7 +90,7 @@ class MailOutboxDeliveryServiceTest {
     }
 
     private OrderMailContent content(OrderStatus status) {
-        return new OrderMailContent(status, List.of(), 0, 12000, "홍길동", null);
+        return new OrderMailContent(status, List.of(), 0, 12000, "홍길동", null, null);
     }
 
     private MailOutboxMessage reminder(LocalDateTime depositDeadline) {

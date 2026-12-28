@@ -15,8 +15,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
-    boolean existsByIdAndRepresentativeProjectId(Long orderId, Long projectId);
-
     boolean existsByOrderNo(String orderNo);
 
     /** 대소문자만 다른 후보들로 주문번호를 찾는다. */

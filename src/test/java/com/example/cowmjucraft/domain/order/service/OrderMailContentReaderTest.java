@@ -7,11 +7,13 @@ import static org.mockito.Mockito.mock;
 
 import com.example.cowmjucraft.domain.order.entity.Order;
 import com.example.cowmjucraft.domain.order.entity.OrderCompletePage;
+import com.example.cowmjucraft.domain.order.entity.OrderFulfillment;
 import com.example.cowmjucraft.domain.order.entity.OrderItem;
 import com.example.cowmjucraft.domain.order.entity.OrderItemOption;
 import com.example.cowmjucraft.domain.order.entity.OrderStatus;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
 import com.example.cowmjucraft.domain.order.repository.OrderCompletePageRepository;
+import com.example.cowmjucraft.domain.order.repository.OrderFulfillmentRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderItemOptionRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderItemRepository;
 import com.example.cowmjucraft.domain.order.repository.OrderRepository;
@@ -34,6 +36,8 @@ class OrderMailContentReaderTest {
     private OrderItemOptionRepository orderItemOptionRepository;
     @Mock
     private OrderCompletePageRepository orderCompletePageRepository;
+    @Mock
+    private OrderFulfillmentRepository orderFulfillmentRepository;
     @InjectMocks
     private OrderMailContentReader reader;
 
@@ -53,6 +57,10 @@ class OrderMailContentReaderTest {
         given(orderCompletePageRepository.findFirstByOrderByIdAsc())
                 .willReturn(Optional.of(new OrderCompletePage("제목", "설명", "국민은행 123")));
 
+        OrderFulfillment fulfillment = mock(OrderFulfillment.class);
+        given(fulfillment.getTrackingInformation()).willReturn("CJ대한통운 1234");
+        given(orderFulfillmentRepository.findById(10L)).willReturn(Optional.of(fulfillment));
+
         // when
         OrderMailContent content = reader.read(10L);
 
@@ -62,6 +70,7 @@ class OrderMailContentReaderTest {
         assertThat(content.status()).isEqualTo(OrderStatus.PENDING_DEPOSIT);
         assertThat(content.finalAmount()).isEqualTo(27000);
         assertThat(content.paymentInformation()).isEqualTo("국민은행 123");
+        assertThat(content.trackingInformation()).isEqualTo("CJ대한통운 1234");
     }
 
     @Test

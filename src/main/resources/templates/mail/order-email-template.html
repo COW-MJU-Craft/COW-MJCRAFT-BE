@@ -58,6 +58,10 @@
                                 <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;">입금 기한</td>
                                 <td style="padding:10px 20px 10px 8px; vertical-align:top; font-weight:700;" th:text="${depositDeadline} + '까지'">2026년 12월 23일(수) 23:59까지</td>
                             </tr>
+                            <tr th:unless="${#strings.isEmpty(trackingInformation)}">
+                                <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;">운송장</td>
+                                <td style="padding:10px 20px 10px 8px; vertical-align:top; font-weight:700; white-space:pre-line;" th:text="${trackingInformation}">CJ대한통운 1234-5678-9012</td>
+                            </tr>
                             <tr th:if="${eventTimeLabel != null}">
                                 <td style="padding:10px 0 10px 20px; width:84px; vertical-align:top; color:#767676;" th:text="${eventTimeLabel}">일시</td>
                                 <td style="padding:10px 20px 10px 8px; vertical-align:top;" th:text="${eventTime}">2026년 12월 22일(화) 10:00</td>

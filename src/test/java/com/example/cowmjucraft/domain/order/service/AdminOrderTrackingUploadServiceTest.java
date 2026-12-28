@@ -52,11 +52,15 @@ class AdminOrderTrackingUploadServiceTest {
     @Mock
     private OrderFulfillmentRepository orderFulfillmentRepository;
 
+    @Mock
+    private OrderDispatchMailService orderDispatchMailService;
+
     private AdminOrderTrackingUploadService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminOrderTrackingUploadService(projectRepository, orderRepository, orderFulfillmentRepository);
+        service = new AdminOrderTrackingUploadService(
+                projectRepository, orderRepository, orderFulfillmentRepository, orderDispatchMailService);
     }
 
     @Test
@@ -79,6 +83,7 @@ class AdminOrderTrackingUploadServiceTest {
         assertThat(response.failureCount()).isZero();
         assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
         assertThat(fulfillment.getTrackingInformation()).isEqualTo("CJ대한통운 1234-5678");
+        verify(orderDispatchMailService).enqueueNewlyDispatched(List.of(order));
     }
 
     @Test
@@ -97,6 +102,8 @@ class AdminOrderTrackingUploadServiceTest {
         assertThat(response.successCount()).isEqualTo(1);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
         assertThat(fulfillment.getTrackingInformation()).isEqualTo("한진 9999");
+        // 운송장만 고친 것이라 발송 안내 대상에 넣지 않는다
+        verify(orderDispatchMailService).enqueueNewlyDispatched(List.of());
     }
 
     @Test

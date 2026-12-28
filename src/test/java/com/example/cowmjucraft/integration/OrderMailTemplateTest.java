@@ -45,6 +45,8 @@ class OrderMailTemplateTest {
     private static final String LOOKUP_URL = "https://mju-craft.shop/lookup#orderNo=" + ORDER_NO;
     private static final String ACCOUNT = "국민은행 123456-78-901234";
 
+    private static final String TRACKING = "CJ대한통운 1234-5678";
+
     @Autowired
     private TemplateEngine templateEngine;
 
@@ -130,10 +132,10 @@ class OrderMailTemplateTest {
         assertThat(sent.getSubject()).isEqualTo("[명지공방] " + title);
         assertThat(html(sent))
                 .contains(title, ORDER_NO, "2026년 12월 22일(화) 10:00")
-                .doesNotContain(ACCOUNT, "사유");
+                .doesNotContain(ACCOUNT, "사유", TRACKING);
         assertThat(text(sent))
                 .contains(title, ORDER_NO, "일시: 2026년 12월 22일(화) 10:00")
-                .doesNotContain(ACCOUNT, "사유");
+                .doesNotContain(ACCOUNT, "사유", TRACKING);
     }
 
     @Test
@@ -197,6 +199,22 @@ class OrderMailTemplateTest {
     }
 
     @Test
+    void 발송안내메일_운송장을글자로안내한다() throws Exception {
+        // when
+        emailService.sendOrderMail(
+                message(MailOutboxEventType.DISPATCHED, null), content(OrderStatus.DELIVERED, ACCOUNT));
+
+        // then
+        assertThat(sent.getSubject()).isEqualTo("[명지공방] 상품이 발송되었습니다");
+        assertThat(html(sent)).contains("운송장", TRACKING);
+        assertThat(text(sent)).contains("운송장: " + TRACKING);
+        for (String body : List.of(html(sent), text(sent))) {
+            assertThat(body).contains("홍길동 님의 상품이 발송되었습니다.", ORDER_NO, LOOKUP_URL)
+                    .doesNotContain(ACCOUNT, "입금", "일시");
+        }
+    }
+
+    @Test
     void 주문메일_SMTP실패_OrderException발생() {
         // given
         willThrow(new MailSendException("smtp down")).given(mailSender).send(sent);
@@ -244,7 +262,7 @@ class OrderMailTemplateTest {
         return new OrderMailContent(
                 status,
                 List.of(new OrderMailContent.Item("후드티", "색상: 네이비", 2)),
-                3000, 27000, "김입금", paymentInformation
+                3000, 27000, "김입금", paymentInformation, TRACKING
         );
     }
 
