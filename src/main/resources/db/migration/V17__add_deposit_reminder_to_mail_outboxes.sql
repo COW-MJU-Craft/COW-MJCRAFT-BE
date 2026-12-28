@@ -1,0 +1,3 @@
+-- 입금 기한 당일에 보내는 입금 안내 메일 종류를 추가한다.
+ALTER TABLE mail_outboxes
+    MODIFY COLUMN event_type ENUM('ORDER_VIEW_LINK','PAID_CONFIRMED','CANCELED','REFUND_REQUESTED','REFUNDED','DEPOSIT_REMINDER') NOT NULL;

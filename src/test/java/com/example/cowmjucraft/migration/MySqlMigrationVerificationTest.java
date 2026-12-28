@@ -15,6 +15,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -151,6 +153,20 @@ class MySqlMigrationVerificationTest {
         assertThat(projectRepository.findById(id))
                 .isPresent()
                 .hasValueSatisfying(found -> assertThat(found.getTitle()).isEqualTo("테스트 프로젝트"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(MailOutboxEventType.class)
+    void 메일_종류_마이그레이션_모든종류를저장하고읽는다(MailOutboxEventType eventType) {
+        LocalDateTime now = LocalDateTime.now();
+        // 선점 테스트가 가져가지 않도록 먼 미래에 발송할 건으로 넣는다.
+        Long id = mailOutboxRepository.save(new MailOutbox(
+                eventType, 999L, 1L, "buyer@example.com", "홍길동", "ORD-ENUM", "https://example.com/lookup",
+                null, null, now, now.plusYears(1)
+        )).getId();
+
+        assertThat(mailOutboxRepository.findById(id))
+                .hasValueSatisfying(found -> assertThat(found.getEventType()).isEqualTo(eventType));
     }
 
     @Test

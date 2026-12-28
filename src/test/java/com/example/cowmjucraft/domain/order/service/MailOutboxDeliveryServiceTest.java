@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -46,6 +48,57 @@ class MailOutboxDeliveryServiceTest {
 
         // then
         then(emailService).should().sendOrderMail(message, content);
+    }
+
+    @Test
+    void deliver_입금안내_아직입금대기면_발송() {
+        // given
+        MailOutboxMessage reminder = reminder(LocalDateTime.now().plusHours(1));
+        OrderMailContent content = content(OrderStatus.PENDING_DEPOSIT);
+        given(orderMailContentReader.read(10L)).willReturn(content);
+
+        // when
+        service.deliver(reminder);
+
+        // then
+        then(emailService).should().sendOrderMail(reminder, content);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrderStatus.class, names = {"PAID", "CANCELED"})
+    void deliver_입금안내_그사이입금확인이나취소됨_발송하지않음(OrderStatus status) {
+        // given
+        given(orderMailContentReader.read(10L)).willReturn(content(status));
+
+        // when
+        service.deliver(reminder(LocalDateTime.now().plusHours(1)));
+
+        // then
+        then(emailService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void deliver_입금안내_재시도중기한이지남_발송하지않음() {
+        // given
+        given(orderMailContentReader.read(10L)).willReturn(content(OrderStatus.PENDING_DEPOSIT));
+
+        // when
+        service.deliver(reminder(LocalDateTime.now().minusMinutes(1)));
+
+        // then
+        then(emailService).shouldHaveNoInteractions();
+    }
+
+    private OrderMailContent content(OrderStatus status) {
+        return new OrderMailContent(status, List.of(), 0, 12000, "홍길동", null);
+    }
+
+    private MailOutboxMessage reminder(LocalDateTime depositDeadline) {
+        return new MailOutboxMessage(
+                2L, "claim-token", 1, MailOutboxEventType.DEPOSIT_REMINDER, 10L,
+                "buyer@example.com", "홍길동", "ORD-001", "https://example.com/lookup",
+                null, null, depositDeadline
+        );
     }
 
     @Test
