@@ -58,7 +58,8 @@ public class PayoutAdminService {
 
     @Transactional
     public void updatePayout(Long payoutId, PayoutUpdateAdminRequest payoutUpdateAdminRequest) {
-        Payout payout = payoutRepository.findById(payoutId).orElseThrow(() -> new PayoutException(PayoutErrorType.PAYOUT_NOT_FOUND));
+        // 제목만 바꿔도 모든 컬럼을 UPDATE하므로, 잠그지 않으면 그사이 바뀐 합계를 옛값으로 되돌린다.
+        Payout payout = payoutRepository.findByIdForUpdate(payoutId).orElseThrow(() -> new PayoutException(PayoutErrorType.PAYOUT_NOT_FOUND));
         Project project = projectRepository.findById(payoutUpdateAdminRequest.getProjectId()).orElseThrow(() -> new PayoutException(PayoutErrorType.PROJECT_NOT_FOUND));
 
         Long currentProjectId = payout.getProject().getId();
@@ -77,7 +78,7 @@ public class PayoutAdminService {
 
     @Transactional
     public void deletePayout(Long payoutId) {
-        Payout payout = payoutRepository.findById(payoutId).orElseThrow(() -> new PayoutException(PayoutErrorType.PAYOUT_NOT_FOUND));
+        Payout payout = payoutRepository.findByIdForUpdate(payoutId).orElseThrow(() -> new PayoutException(PayoutErrorType.PAYOUT_NOT_FOUND));
         payoutRepository.delete(payout);
     }
 

@@ -22,8 +22,7 @@ public class PayoutItemAdminService {
 
     @Transactional
     public PayoutItemCreateResponse createPayoutItem(Long payoutId, PayoutItemCreateAdminRequest request) {
-        Payout payout = payoutRepository.findById(payoutId)
-                .orElseThrow(() -> new PayoutException(PayoutErrorType.PAYOUT_NOT_FOUND));
+        Payout payout = lockPayout(payoutId);
 
         PayoutItem payoutItem = new PayoutItem(
                 request.getType(),
@@ -37,7 +36,6 @@ public class PayoutItemAdminService {
         payoutItemRepository.save(payoutItem);
 
         payout.calculateSummary();
-        payoutRepository.save(payout);
 
         return new PayoutItemCreateResponse(payoutItem.getId());
     }
@@ -48,12 +46,8 @@ public class PayoutItemAdminService {
             Long payoutItemId,
             PayoutItemUpdateAdminRequest payoutItemUpdateAdminRequest
     ) {
-        PayoutItem payoutItem = payoutItemRepository.findById(payoutItemId)
-                .orElseThrow(() -> new PayoutException(PayoutErrorType.PAYOUT_NOT_FOUND));
-
-        if (!payoutItem.getPayout().getId().equals(payoutId)) {
-            throw new PayoutException(PayoutErrorType.PAYOUT_ITEM_NOT_BELONG_TO_PAYOUT);
-        }
+        Payout payout = lockPayout(payoutId);
+        PayoutItem payoutItem = getItemOf(payoutId, payoutItemId);
 
         payoutItem.update(
                 payoutItemUpdateAdminRequest.getType(),
@@ -62,20 +56,29 @@ public class PayoutItemAdminService {
                 payoutItemUpdateAdminRequest.getCategory()
         );
 
-        payoutItem.getPayout().calculateSummary();
+        payout.calculateSummary();
     }
 
     @Transactional
     public void deletePayoutItem(Long payoutId, Long payoutItemId) {
+        Payout payout = lockPayout(payoutId);
+        PayoutItem payoutItem = getItemOf(payoutId, payoutItemId);
+
+        payout.removeItem(payoutItem);
+        payout.calculateSummary();
+    }
+
+    private Payout lockPayout(Long payoutId) {
+        return payoutRepository.findByIdForUpdate(payoutId)
+                .orElseThrow(() -> new PayoutException(PayoutErrorType.PAYOUT_NOT_FOUND));
+    }
+
+    private PayoutItem getItemOf(Long payoutId, Long payoutItemId) {
         PayoutItem payoutItem = payoutItemRepository.findById(payoutItemId)
                 .orElseThrow(() -> new PayoutException(PayoutErrorType.PAYOUT_ITEM_NOT_FOUND));
-
         if (!payoutItem.getPayout().getId().equals(payoutId)) {
             throw new PayoutException(PayoutErrorType.PAYOUT_ITEM_NOT_BELONG_TO_PAYOUT);
         }
-
-        Payout payout = payoutItem.getPayout();
-        payout.removeItem(payoutItem);
-        payout.calculateSummary();
+        return payoutItem;
     }
 }
