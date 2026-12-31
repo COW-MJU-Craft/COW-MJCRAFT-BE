@@ -7,6 +7,7 @@ import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -77,6 +78,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResult<?>> handleDataIntegrityViolation(DataIntegrityViolationException exception) {
         log.warn("데이터 무결성 위반: {}", exception.getMessage(), exception);
         return json(CommonErrorType.CONFLICT, CommonErrorType.CONFLICT.getMessage());
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResult<?>> handleOptimisticLockingFailure(OptimisticLockingFailureException exception) {
+        // 예외 메시지에 엔티티 클래스명과 식별자가 담기므로 로그에만 남긴다.
+        log.warn("동시 수정 충돌: {}", exception.getMessage());
+        return json(CommonErrorType.CONCURRENT_MODIFICATION, CommonErrorType.CONCURRENT_MODIFICATION.getMessage());
     }
 
     @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)

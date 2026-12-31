@@ -7,9 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.cowmjucraft.domain.order.exception.OrderErrorType;
 import com.example.cowmjucraft.domain.order.exception.OrderException;
+import com.example.cowmjucraft.domain.recruit.entity.Application;
+import com.example.cowmjucraft.global.response.type.CommonErrorType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.hamcrest.Matchers;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,6 +51,16 @@ class GlobalExceptionHandlerResponseTest {
                 .andExpect(content().string(Matchers.not(Matchers.containsString("internal detail"))));
     }
 
+    @Test
+    void 낙관적락충돌_409와새로고침안내를응답하고내부식별자는노출하지않는다() throws Exception {
+        mockMvc.perform(get("/test/optimistic-lock"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.resultType").value("FAIL"))
+                .andExpect(jsonPath("$.httpStatusCode").value(409))
+                .andExpect(jsonPath("$.message").value(CommonErrorType.CONCURRENT_MODIFICATION.getMessage()))
+                .andExpect(content().string(Matchers.not(Matchers.containsString("Application"))));
+    }
+
     @RestController
     static class ThrowingController {
 
@@ -64,6 +77,12 @@ class GlobalExceptionHandlerResponseTest {
         @GetMapping("/test/illegal-argument")
         void illegalArgument() {
             throw new IllegalArgumentException("internal detail leaked");
+        }
+
+        @GetMapping("/test/optimistic-lock")
+        void optimisticLock() {
+            // @Version 엔티티를 동시에 수정하면 커밋 시점에 Spring이 실제로 던지는 예외다.
+            throw new ObjectOptimisticLockingFailureException(Application.class, 42L);
         }
     }
 }

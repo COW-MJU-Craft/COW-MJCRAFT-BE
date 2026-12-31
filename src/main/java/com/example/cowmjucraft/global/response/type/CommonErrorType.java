@@ -15,6 +15,7 @@ public enum CommonErrorType implements ErrorCode {
     METHOD_NOT_ALLOWED(405, "지원하지 않는 HTTP 메서드입니다."),
     NOT_ACCEPTABLE(406, "요청한 미디어 타입을 제공할 수 없습니다."),
     CONFLICT(409, "요청이 현재 상태와 충돌합니다."),
+    CONCURRENT_MODIFICATION(409, "그 사이 내용이 변경되었습니다. 새로고침한 뒤 다시 시도해 주세요."),
     GONE(410, "요청한 리소스가 만료되었습니다."),
     VALIDATION_FAILED(422, "요청 값 검증에 실패하였습니다."),
     TOO_MANY_REQUESTS(429, "요청 횟수가 초과되었습니다."),
