@@ -15,8 +15,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
-    boolean existsByIdAndRepresentativeProjectId(Long orderId, Long projectId);
-
     boolean existsByOrderNo(String orderNo);
 
     /** 대소문자만 다른 후보들로 주문번호를 찾는다. */
@@ -36,6 +34,22 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             @Param("now") LocalDateTime now,
             @Param("deadlineFrom") LocalDateTime deadlineFrom
     );
+
+    /** 입금 기한이 {@code from} 이상 {@code until} 미만인 주문. */
+    @Query("""
+            select o.id
+            from Order o
+            where o.status = :status
+              and o.depositDeadline >= :from
+              and o.depositDeadline < :until
+            order by o.id asc
+            """)
+    List<Long> findIdsByStatusAndDepositDeadlineBetween(
+            @Param("status") OrderStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("until") LocalDateTime until
+    );
+
     /** 고객의 주문 목록. 최신 주문이 먼저 온다. */
     List<Order> findAllByCustomerIdOrderByCreatedAtDescIdDesc(Long customerId);
 

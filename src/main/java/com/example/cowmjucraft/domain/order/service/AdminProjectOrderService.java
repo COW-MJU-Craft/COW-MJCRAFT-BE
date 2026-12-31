@@ -41,6 +41,7 @@ public class AdminProjectOrderService {
     private final AdminOrderListAssembler adminOrderListAssembler;
     private final AdminOrderPaymentService adminOrderPaymentService;
     private final OrderStockService orderStockService;
+    private final OrderDispatchMailService orderDispatchMailService;
 
     @Transactional(readOnly = true)
     public List<AdminOrderListItemResponseDto> getOrders(
@@ -101,6 +102,9 @@ public class AdminProjectOrderService {
             }
         } else {
             orders.forEach(order -> order.updateStatus(nextStatus));
+            if (nextStatus == OrderStatus.DELIVERED) {
+                orderDispatchMailService.enqueueNewlyDispatched(orders);
+            }
         }
 
         return new AdminOrderBulkAdvanceResponseDto(

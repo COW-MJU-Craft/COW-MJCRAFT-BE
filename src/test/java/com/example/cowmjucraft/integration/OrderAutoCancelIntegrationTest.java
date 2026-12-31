@@ -24,6 +24,7 @@ import com.example.cowmjucraft.domain.order.repository.OrderRepository;
 import com.example.cowmjucraft.domain.order.service.AdminOrderPaymentService;
 import com.example.cowmjucraft.domain.order.service.OrderAutoCancelService;
 import com.example.cowmjucraft.domain.order.service.OrderCreateService;
+import com.example.cowmjucraft.domain.order.service.OrderDepositReminderService;
 import com.example.cowmjucraft.domain.project.entity.Project;
 import com.example.cowmjucraft.domain.project.entity.ProjectCategory;
 import com.example.cowmjucraft.domain.project.entity.ProjectStatus;
@@ -45,6 +46,8 @@ class OrderAutoCancelIntegrationTest {
 
     @Autowired
     private OrderAutoCancelService orderAutoCancelService;
+    @Autowired
+    private OrderDepositReminderService orderDepositReminderService;
     @Autowired
     private OrderCreateService orderCreateService;
     @Autowired
@@ -120,6 +123,33 @@ class OrderAutoCancelIntegrationTest {
         assertThat(orderAutoCancelService.findExpiredOrderIds(morningAfter, deadline.plusSeconds(1)))
                 .doesNotContain(orderId);
         assertThat(orderAutoCancelService.findExpiredOrderIds(morningAfter, deadline)).contains(orderId);
+    }
+
+    @Test
+    void 입금기한당일_입금대기주문에만_안내메일을한번적재한다() {
+        // given
+        Long pendingId = createOrder();
+        Long paidId = createOrder();
+        adminOrderPaymentService.confirmPaid(paidId);
+        LocalDateTime deadline = orderRepository.findById(pendingId).orElseThrow().getDepositDeadline();
+        LocalDateTime morning = deadline.toLocalDate().atTime(10, 0);
+
+        // when & then — 하루 전에는 대상이 아니다
+        assertThat(orderDepositReminderService.findDueTodayOrderIds(morning.minusDays(1))).doesNotContain(pendingId);
+        assertThat(orderDepositReminderService.findDueTodayOrderIds(morning)).contains(pendingId).doesNotContain(paidId);
+
+        // when — 같은 날 두 번 실행돼도
+        boolean first = orderDepositReminderService.remindIfDueToday(pendingId, morning);
+        boolean second = orderDepositReminderService.remindIfDueToday(pendingId, morning);
+
+        // then
+        assertThat(first).isTrue();
+        assertThat(second).isFalse();
+        assertThat(mailOutboxRepository.findAll())
+                .filteredOn(outbox -> outbox.getEventType() == MailOutboxEventType.DEPOSIT_REMINDER)
+                .filteredOn(outbox -> outbox.getAggregateId().equals(pendingId))
+                .singleElement()
+                .satisfies(outbox -> assertThat(outbox.getDepositDeadline()).isEqualTo(deadline));
     }
 
     private Long createOrder() {

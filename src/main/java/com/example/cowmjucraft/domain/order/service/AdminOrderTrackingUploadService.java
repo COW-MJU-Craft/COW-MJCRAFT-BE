@@ -55,6 +55,7 @@ public class AdminOrderTrackingUploadService {
     private final ProjectRepository projectRepository;
     private final OrderRepository orderRepository;
     private final OrderFulfillmentRepository orderFulfillmentRepository;
+    private final OrderDispatchMailService orderDispatchMailService;
 
     @Transactional
     public AdminOrderTrackingUploadResponseDto upload(Long projectId, byte[] fileContent) {
@@ -67,6 +68,11 @@ public class AdminOrderTrackingUploadService {
         Map<String, Order> ordersByOrderNo = lockOrders(projectId, parsed.rows());
         Map<Long, OrderFulfillment> fulfillments = findFulfillments(ordersByOrderNo);
 
+        List<Order> notDispatchedBefore = ordersByOrderNo.values().stream()
+                .filter(order -> fulfillments.containsKey(order.getId())
+                        && !OrderDispatchMailService.isDispatched(order, fulfillments.get(order.getId())))
+                .toList();
+
         int successCount = 0;
         for (UploadRow row : parsed.rows()) {
             Order order = ordersByOrderNo.get(orderNoKey(row.orderNo()));
@@ -77,6 +83,8 @@ public class AdminOrderTrackingUploadService {
                 failures.add(failure(row.rowNumber(), row.orderNo(), reason));
             }
         }
+
+        orderDispatchMailService.enqueueNewlyDispatched(notDispatchedBefore);
 
         failures.sort((left, right) -> Integer.compare(left.rowNumber(), right.rowNumber()));
         return new AdminOrderTrackingUploadResponseDto(

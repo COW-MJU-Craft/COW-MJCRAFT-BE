@@ -3,8 +3,10 @@ package com.example.cowmjucraft.domain.order.repository;
 import com.example.cowmjucraft.domain.order.entity.MailOutbox;
 import com.example.cowmjucraft.domain.order.entity.MailOutboxEventType;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,6 +22,16 @@ public interface MailOutboxRepository extends JpaRepository<MailOutbox, Long> {
     Optional<Long> findMaxAggregateVersion(
             @Param("eventType") MailOutboxEventType eventType,
             @Param("aggregateId") Long aggregateId
+    );
+
+    @Query("""
+            select distinct o.aggregateId
+            from MailOutbox o
+            where o.eventType = :eventType and o.aggregateId in :aggregateIds
+            """)
+    Set<Long> findEnqueuedAggregateIds(
+            @Param("eventType") MailOutboxEventType eventType,
+            @Param("aggregateIds") Collection<Long> aggregateIds
     );
 
     @Query(value = """

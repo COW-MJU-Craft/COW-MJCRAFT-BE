@@ -53,6 +53,9 @@ class AdminProjectOrderServiceTest {
     @Mock
     private OrderStockService orderStockService;
 
+    @Mock
+    private OrderDispatchMailService orderDispatchMailService;
+
     private AdminProjectOrderService adminProjectOrderService;
 
     @BeforeEach
@@ -68,7 +71,8 @@ class AdminProjectOrderServiceTest {
                         mock(OrderItemOptionRepository.class)
                 ),
                 adminOrderPaymentService,
-                orderStockService
+                orderStockService,
+                orderDispatchMailService
         );
     }
 
@@ -143,6 +147,21 @@ class AdminProjectOrderServiceTest {
         verifyNoInteractions(adminOrderPaymentService);
         // 재고를 건드리지 않는 경우에는 상품·옵션값을 잠그지 않는다
         verifyNoInteractions(orderStockService);
+        verifyNoInteractions(orderDispatchMailService);
+    }
+
+    @Test
+    void advanceOrderStatuses_배송준비완료주문들_발송완료로바꾼뒤발송안내를맡긴다() {
+        // given
+        List<Order> orders = List.of(order(10L, OrderStatus.READY_TO_SHIP), order(20L, OrderStatus.READY_TO_SHIP));
+        prepareAdvance(List.of(10L, 20L), orders);
+
+        // when
+        adminProjectOrderService.advanceOrderStatuses(1L, List.of(10L, 20L));
+
+        // then
+        assertThat(orders).extracting(Order::getStatus).containsOnly(OrderStatus.DELIVERED);
+        verify(orderDispatchMailService).enqueueNewlyDispatched(orders);
     }
 
     @Test
