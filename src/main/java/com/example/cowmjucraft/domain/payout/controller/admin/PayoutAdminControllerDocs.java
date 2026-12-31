@@ -78,7 +78,7 @@ public interface PayoutAdminControllerDocs {
     @Operation(summary = "정산 항목 수정")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공"),
-            @ApiResponse(responseCode = "404", description = "PayoutItem 없음"),
+            @ApiResponse(responseCode = "404", description = "Payout 또는 PayoutItem 없음"),
             @ApiResponse(responseCode = "400", description = "해당 Payout의 항목이 아님")
     })
     ResponseEntity<ApiResult<Void>> updatePayoutItem(
@@ -90,7 +90,7 @@ public interface PayoutAdminControllerDocs {
     @Operation(summary = "정산 항목 삭제")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공"),
-            @ApiResponse(responseCode = "404", description = "PayoutItem 없음"),
+            @ApiResponse(responseCode = "404", description = "Payout 또는 PayoutItem 없음"),
             @ApiResponse(responseCode = "400", description = "해당 Payout의 항목이 아님")
     })
     ResponseEntity<ApiResult<Void>> deletePayoutItem(
